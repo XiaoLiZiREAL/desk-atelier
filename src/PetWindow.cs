@@ -33,8 +33,8 @@ namespace DeskMate
         private Drawing.Icon trayIcon;
         private IntPtr handle;
         private Forms.ToolStripMenuItem visibilityItem, quietItem, topItem, musicItem;
-        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem, paperPlaneItem;
-        const string UniformLabel="月之森制服", StageLabel="红贝雷帽演出服";
+        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem, gothicItem, homeItem, paperPlaneItem;
+        const string UniformLabel="月之森制服", StageLabel="红贝雷帽演出服", GothicLabel="哥特服", HomeLabel="居家运动服";
         private bool manuallyHidden, fullscreenHidden, pressing, dragging, disposed;
         private NativePoint pressPoint, pressWindow;
         private long effectUntil, speechUntil, ambientAt, shellCheckAt, pendingClickAt, nearbySince;
@@ -145,6 +145,9 @@ namespace DeskMate
             uniformItem=new Forms.ToolStripMenuItem(UniformLabel,null,delegate{app.WearMutsumiOutfit("uniform");});
             stageItem=new Forms.ToolStripMenuItem(StageLabel,null,delegate{app.WearMutsumiOutfit("stage");});
             outfitItem.DropDownItems.Add(uniformItem);outfitItem.DropDownItems.Add(stageItem);
+            gothicItem=new Forms.ToolStripMenuItem(GothicLabel,null,delegate{app.WearOutfit("kuroneko","gothic");});
+            homeItem=new Forms.ToolStripMenuItem(HomeLabel,null,delegate{app.WearOutfit("kuroneko","home");});
+            outfitItem.DropDownItems.Add(gothicItem);outfitItem.DropDownItems.Add(homeItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             AddTray("伙伴设置",delegate{app.Open("settings");});
             var display=new Forms.ToolStripMenuItem("桌面");menu.Items.Add(display);
@@ -193,11 +196,16 @@ namespace DeskMate
                 popup.Style=(Style)theme[typeof(ContextMenu)];
                 divider.Style=(Style)theme["MenuDivider"];
             }
-            if(wardrobe && character=="mutsumi"){
+            if(wardrobe && app.CanWearOutfits(character)){
                 AddOverlay(popup,"换衣服","\uE72B",delegate{QueueMenu(false);});
                 popup.Items.Add(divider);
-                AddOutfitChoice(popup,"uniform",UniformLabel);
-                AddOutfitChoice(popup,"stage",StageLabel);
+                if(character=="kuroneko"){
+                    AddOutfitChoice(popup,"gothic",GothicLabel);
+                    AddOutfitChoice(popup,"home",HomeLabel);
+                }else{
+                    AddOutfitChoice(popup,"uniform",UniformLabel);
+                    AddOutfitChoice(popup,"stage",StageLabel);
+                }
                 return popup;
             }
             AddOverlay(popup,"番茄钟","\uE916",delegate{app.Open("focus");});
@@ -214,7 +222,7 @@ namespace DeskMate
             AddOverlay(popup,"礼物","\uE7B8",delegate{app.Open("gift");});
             if(SupportsPaperPlane && perchTarget==IntPtr.Zero)AddOverlay(popup,"纸飞机","\uE709",QueuePaperPlane);
             if(perchTarget!=IntPtr.Zero)AddOverlay(popup,LeavePerchText,"\uE72B",RequestPerchExit);
-            if(character=="mutsumi")AddOverlay(popup,"换衣服","\uE790",delegate{QueueMenu(true);});
+            if(app.CanWearOutfits(character))AddOverlay(popup,"换衣服","\uE790",delegate{QueueMenu(true);});
             popup.Items.Add(divider);
             AddOverlay(popup,"伙伴设置","\uE713",delegate{app.Open("settings");});
             AddOverlay(popup,"收起桌宠","\uE921",ToggleVisibility);
@@ -228,8 +236,9 @@ namespace DeskMate
         }
         void AddOutfitChoice(ContextMenu popup,string outfit,string label)
         {
-            bool active=app.Data.MutsumiOutfit==outfit;
-            var choice=AddOverlay(popup,label,active?"\uE73E":"",delegate{app.WearMutsumiOutfit(outfit);});
+            string role=character;
+            bool active=app.WornOutfit(role)==outfit;
+            var choice=AddOverlay(popup,label,active?"\uE73E":"",delegate{app.WearOutfit(role,outfit);});
             System.Windows.Automation.AutomationProperties.SetHelpText(choice,active?"当前穿着":"换上"+label);
         }
         static MenuItem AddOverlay(ContextMenu owner,string label,string glyph,Action action)
@@ -248,7 +257,10 @@ namespace DeskMate
             quietItem.Checked = app.Data.Quiet;
             topItem.Checked = app.Data.AlwaysOnTop;
             musicItem.Checked = app.Data.SingAlongEnabled;
-            outfitItem.Visible=character=="mutsumi";
+            outfitItem.Visible=app.CanWearOutfits(character);
+            uniformItem.Visible=stageItem.Visible=character=="mutsumi";
+            gothicItem.Visible=homeItem.Visible=character=="kuroneko" && app.HasKuronekoHomeOutfit;
+            gothicItem.Checked=app.Data.KuronekoOutfit!="home";homeItem.Checked=!gothicItem.Checked;
             paperPlaneItem.Visible=SupportsPaperPlane && perchTarget==IntPtr.Zero;
             leavePerchItem.Visible=perchTarget!=IntPtr.Zero;
             uniformItem.Checked=app.Data.MutsumiOutfit!="stage";stageItem.Checked=!uniformItem.Checked;
@@ -316,7 +328,7 @@ namespace DeskMate
                 if (currentArtId != null && currentArtId != "rem" && currentArtId != "kurisu") art.Remove(currentArtId);
                 character = wanted;
                 currentArtId=wantedArt;
-                sprite.SetCharacterAlphaHit(IsKuroneko);
+                sprite.SetCharacterAlphaHit(character=="kuroneko");
                 sprite.ToolTip=IsKuroneko?"单击黑猫的发饰、领口、袖口或手 · 坐在窗沿时可以点击鞋尖":"轻点打招呼 · 拖动换位置 · 右键或双击选工具";
                 frames = LoadArt(wanted);
                 currentFrame = currentRow = -1;
@@ -325,6 +337,7 @@ namespace DeskMate
                 bubble.Visibility = Visibility.Collapsed;
                 DrawFrame(Idle, 0);
                 SetTrayIcon();
+                if(IsKuronekoHome)ambientAt=clock.ElapsedMilliseconds+17500;
             }
 #if DESKATELIER_PREVIEW
             tray.Text = app.CharacterName + " · 窗边手记试用版";

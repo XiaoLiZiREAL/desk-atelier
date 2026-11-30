@@ -20,7 +20,7 @@ namespace DeskMate
             new[]{680,520,680,420,580,3400,510,480,360,310,420,540}};
         internal static int PoseCount(string art,PerchMode mode)
         {
-            if(!Supports(art))return 0;
+            if(!Supports(art) || (art==KuronekoWardrobe.HomeArt && mode==PerchMode.Scene))return 0;
             if(art=="kuroneko" && mode==PerchMode.Scene)return 12;
             if(art!="steve")return 6;
             return mode==PerchMode.Edge?16:85;
@@ -31,7 +31,7 @@ namespace DeskMate
         }
         internal static int FrameAt(long milliseconds,string art,PerchMode mode)
         {
-            int index=Array.IndexOf(Roles,art);
+            int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt && mode==PerchMode.Edge?"kuroneko":art);
             if(index<0)return 0;
             long now=Math.Max(0,milliseconds);
             if(mode==PerchMode.Scene && index==5)return (int)((now/60)%85);
@@ -40,7 +40,7 @@ namespace DeskMate
         }
         internal static int ActivityDuration(string art)
         {
-            int index=Array.IndexOf(Roles,art);
+            int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt?"kuroneko":art);
             return index<0?0:Total(EdgeMs[index]);
         }
 
@@ -69,7 +69,7 @@ namespace DeskMate
 
         internal static bool Supports(string art)
         {
-            return art=="hitori" || art=="rem" || art=="kurisu" || art=="mutsumi" || art=="mutsumi-stage" || art=="steve" || art=="kuroneko";
+            return art=="hitori" || art=="rem" || art=="kurisu" || art=="mutsumi" || art=="mutsumi-stage" || art=="steve" || art=="kuroneko" || art==KuronekoWardrobe.HomeArt;
         }
         static int Total(int[] durations)
         {

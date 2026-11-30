@@ -34,6 +34,7 @@ namespace DeskMate
             return poses[poses.Length-1];
         }
         static readonly Dictionary<string,ActionScore> scores=new Dictionary<string,ActionScore>{
+            {"homebreakfast",new ActionScore(new[]{0,1,2,3,4,5,6,7},KuronekoWardrobe.BreakfastHolds)},
             {"tea",new ActionScore(new[]{0,1,2,3,2,3,4,5},new[]{540,380,560,1180,340,870,570,720})},
             {"game",new ActionScore(new[]{0,1,2,3,4,5},new[]{570,660,670,600,940,730})},
             {"mine",new ActionScore(new[]{0,1,2,1,3,1,3,4,5},new[]{650,460,200,360,230,430,270,750,730})},
@@ -159,7 +160,7 @@ namespace DeskMate
                     BitmapSource bitmap;
                     using(var file=File.OpenRead(path))bitmap=new PngBitmapDecoder(file,BitmapCreateOptions.IgnoreColorProfile,BitmapCacheOption.OnLoad).Frames[0];
                     if(bitmap.CanFreeze)bitmap.Freeze();
-                    int celCount=artId=="kuroneko" && key=="listenbeat"?8:6;
+                    int celCount=KuronekoWardrobe.CelCount(artId,key);
                     if(bitmap.PixelWidth==1152 && bitmap.PixelHeight==208*((celCount+5)/6))
                     {
                         clips=new BitmapSource[celCount];
@@ -281,7 +282,7 @@ namespace DeskMate
         }
         void ReleaseCharacterActions(string old)
         {
-            if(old==null || (old!="mutsumi" && old!="kuroneko" && CompanionArchive.IsBuiltin(old)))return;
+            if(old==null || (old!="mutsumi" && old!="kuroneko" && old!=KuronekoWardrobe.HomeArt && CompanionArchive.IsBuiltin(old)))return;
             foreach(string key in ActionScore.Names){authored.Remove(old+"|"+key);floorDrawings.Remove(old+"|"+key);}
         }
         bool AdvancePerformance(long now)
@@ -323,7 +324,7 @@ namespace DeskMate
                     case "kurisu": return app.Data.LabRoutine;
                     case "steve": return app.Data.MinerRoutine;
                     case "hitori": return app.Data.GuitarRoutine;
-                    case "kuroneko": return app.Data.KuronekoRoutine;
+                    case "kuroneko": return IsKuronekoHome?app.Data.KuronekoHomeRoutine:app.Data.KuronekoRoutine;
                     case "mutsumi": return currentArtId=="mutsumi-stage"?app.Data.MutsumiStageRoutine:app.Data.MutsumiRoutine;
                     default: return app.Data.GuestRoutine;
                 }
@@ -334,7 +335,7 @@ namespace DeskMate
                     case "kurisu": app.Data.LabRoutine=value;break;
                     case "steve": app.Data.MinerRoutine=value;break;
                     case "hitori": app.Data.GuitarRoutine=value;break;
-                    case "kuroneko": app.Data.KuronekoRoutine=value;break;
+                    case "kuroneko": if(IsKuronekoHome)app.Data.KuronekoHomeRoutine=value;else app.Data.KuronekoRoutine=value;break;
                     case "mutsumi":
                         if(currentArtId=="mutsumi-stage")app.Data.MutsumiStageRoutine=value;
                         else app.Data.MutsumiRoutine=value;
@@ -450,7 +451,7 @@ namespace DeskMate
                 case "kurisu":return labDay;
                 case "steve":return minerDay;
                 case "rem":return maidDay;
-                case "kuroneko":return kuronekoDay;
+                case "kuroneko":return IsKuronekoHome?KuronekoWardrobe.HomeDay:kuronekoDay;
             }
             if(UsesStageActions)return stageDay;
             if(UsesMutsumiActions)return mutsumiDay;

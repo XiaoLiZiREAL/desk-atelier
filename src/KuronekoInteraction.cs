@@ -33,6 +33,7 @@ namespace DeskMate
         long kuronekoNoticeAt=-1;
         string kuronekoLayout;
         bool IsKuroneko {get{return currentArtId=="kuroneko";}}
+        bool IsKuronekoHome {get{return currentArtId==KuronekoWardrobe.HomeArt;}}
 
         bool KuronekoMayInteract()
         {

@@ -37,6 +37,7 @@ namespace DeskMate
             return -1;
         }
         static readonly PaperPlaneAct kuro=new PaperPlaneAct("kuroneko",.24,.33,.16,.28,.92,PaperPlaneFlight.Acting,"……差一点。再试试？","飞得挺远嘛。");
+        static readonly PaperPlaneAct home=new PaperPlaneAct("kuroneko-home",.27,.28,.14,.26,.94,PaperPlaneFlight.Acting,"差一点。再来一次？","这回飞得挺远。");
         static readonly PaperPlaneAct rem=new PaperPlaneAct("rem",0.3438,0.4856,0.2240,0.5433,0.9663,
             new[]{85,85,90,170,190,230,265,280,300,410,260,280,130,245,220},"差一点呢，再来一次吧。","没关系，我等你再飞一次。");
         static readonly PaperPlaneAct kurisu=new PaperPlaneAct("kurisu",0.3646,0.4519,0.2188,0.3510,0.9663,
@@ -49,7 +50,7 @@ namespace DeskMate
             new[]{90,90,90,170,205,260,280,350,290,440,250,300,130,255,260},"还能再飞一次。","……退场了。");
         internal static PaperPlaneAct For(string artId)
         {
-            switch(artId){case "kuroneko":return kuro;case "rem":return rem;case "kurisu":return kurisu;
+            switch(artId){case "kuroneko":return kuro;case "kuroneko-home":return home;case "rem":return rem;case "kurisu":return kurisu;
                 case "hitori":return hitori;case "mutsumi":return mutsumi;case "mutsumi-stage":return stage;default:return null;}
         }
     }

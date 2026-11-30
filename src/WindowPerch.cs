@@ -38,6 +38,8 @@ namespace DeskMate
         }
         BitmapSource[] perchPoses,perchStillPoses,perchLoungePoses,perchSwingPoses;
         string perchPoseArt;
+        BitmapSource[] homePerchEntry;
+        long homePerchAt;
         WinEventProc perchCallback;
         DispatcherTimer perchTimer;
         WindowPerchMarker perchBadge;
@@ -81,6 +83,7 @@ namespace DeskMate
             if(IsKuroneko && perchLoungePoses==null)
                 perchLoungePoses=LoadPerchAtlas("window-lounge-kuroneko.png",6);
             perchSwingPoses=currentArtId=="steve"?null:LoadPerchAtlas("window-swing-"+currentArtId+".png",IsKuroneko?8:WindowSeatRoutine.SwingPoseCount);
+            homePerchEntry=IsKuronekoHome?LoadPerchAtlas("window-sit-entry-kuroneko-home.png",8):null;
             perchPoseArt=currentArtId;
             return true;
         }
@@ -242,6 +245,7 @@ namespace DeskMate
             TracePerch("attach");
             perchTarget=drop.Target;perchProcess=drop.Process;perchThread=drop.Thread;perchOffsetPixels=drop.Offset;
             perchFocusGrace.Reset();perchRectGrace.Reset();pendingClickAt=0;
+            homePerchAt=clock.ElapsedMilliseconds;
             windowSeatRoutine=new WindowSeatRoutine(currentArtId,random.Next(),clock.ElapsedMilliseconds,perchLoungePoses!=null,perchSwingPoses!=null,
                 IsKuroneko && perchLoungePoses!=null && perchLoungePoses.Length==12);
             EndVisit();ForgetPerformance();StopSongMovement();
@@ -363,7 +367,7 @@ namespace DeskMate
 
         void RenderPerch(long now)
         {
-            if(!perchAligned || perchPoses==null)return;
+            if(!perchAligned || perchPoses==null || homePerchExitAt>0)return;
             if(pressing || (quickMenu!=null && quickMenu.IsOpen) || menu.Visible)return;
             SeatPose pose=windowSeatRoutine==null?new SeatPose(false,0):windowSeatRoutine.At(now,app.Data.Quiet,((app.FocusActive || focusCue.Pending) && HasFocusCostume) || (IsKuroneko && kuronekoClicks.HasPending));
             BitmapSource[] atlas=pose.Lounge?perchLoungePoses:pose.Swing?perchSwingPoses:pose.Activity?perchPoses:perchStillPoses;
@@ -372,6 +376,9 @@ namespace DeskMate
             if(bubble.Visibility!=Visibility.Collapsed)bubble.Visibility=Visibility.Collapsed;
             if(parkedProp.Visibility!=Visibility.Collapsed)parkedProp.Visibility=Visibility.Collapsed;
             if(parkedMusicGuitar.Visibility!=Visibility.Collapsed)parkedMusicGuitar.Visibility=Visibility.Collapsed;
+            if(IsKuronekoHome && homePerchEntry!=null && !app.Data.Quiet && now-homePerchAt<8*KuronekoWardrobe.PerchStepMs){
+                ShowPose(homePerchEntry[Math.Max(0,(int)((now-homePerchAt)/KuronekoWardrobe.PerchStepMs))]);return;
+            }
             if(RenderKuronekoNote(now))return;
             if(RenderKuroneko(now,true,!pose.Activity && !pose.Lounge && !pose.Swing && pose.Frame==0,!pose.Lounge))return;
             if(PresentFocusCompanion(now,focusCue.Started || (!pose.Activity && !pose.Lounge && !pose.Swing && pose.Frame==0)))return;
@@ -409,7 +416,25 @@ namespace DeskMate
         }
 
         void LeaveWindowPerch() { ClearWindowPerch(true); }
-        void RequestPerchExit(){LeaveWindowPerch();}
+        void RequestPerchExit()
+        {
+            var exit=IsKuronekoHome && perchAligned?LoadPerchAtlas("window-sit-exit-kuroneko-home.png",8):null;
+            if(exit==null || app.Data.Quiet){LeaveWindowPerch();return;}
+            var window=perchTarget;
+            if(homePerchExitAt>0)return;
+            homePerchExitAt=clock.ElapsedMilliseconds;perchTimer.Stop();
+            var animation=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(KuronekoWardrobe.PerchStepMs)};
+            int cel=0;
+            animation.Tick+=delegate{
+                if(disposed || !IsKuronekoHome || perchTarget!=window || pressing || dragging || !IsWindow(window)){
+                    animation.Stop();homePerchExitAt=0;
+                    if(!disposed && perchTarget==window)LeaveWindowPerch();
+                }else if(++cel>=exit.Length){animation.Stop();homePerchExitAt=0;LeaveWindowPerch();}
+                else ShowPose(exit[cel]);
+            };
+            ShowPose(exit[0]);animation.Start();
+        }
+        long homePerchExitAt;
 
         delegate void WinEventProc(IntPtr hook,uint evt,IntPtr window,int id,int child,uint thread,uint time);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);

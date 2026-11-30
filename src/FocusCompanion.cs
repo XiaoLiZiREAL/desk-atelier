@@ -12,7 +12,8 @@ namespace DeskMate
         internal void RefreshSteveFocusPack(){mineFrames=null;steveMiningForSession=false;}
         bool ShowingSteveMining { get { return currentArtId=="steve" && steveMiningForSession && app.SteveMining.Available; } }
         string FocusMateCostume { get { return perchAligned?"focusmate":"focusmate-desk"; } }
-        bool HasFocusCostume { get { return FocusCompanionCue.Supports(currentArtId) &&
+        string FocusTimingArt {get{return IsKuronekoHome?"kuroneko":currentArtId;}}
+        bool HasFocusCostume { get { return FocusCompanionCue.Supports(FocusTimingArt) &&
             (currentArtId=="steve"?ShowingSteveMining:
              ActionFrames(character,FocusMateCostume)!=null); } }
         bool testPhoneWave;
@@ -41,10 +42,10 @@ namespace DeskMate
             if(!app.FocusActive && focusCue.Pending)focusCue.Stop(false);
             bool available=focusCue.Pending && HasFocusCostume && IsVisible && !manuallyHidden &&
                 !fullscreenHidden && !perchCovered && !pressing && !dragging && visitor==null &&
-                !app.Data.Quiet && (IsKuroneko || !MusicPlaying) && !PerformingPaper &&
+                !app.Data.Quiet && (IsKuroneko || IsKuronekoHome || !MusicPlaying) && !PerformingPaper &&
                 (quickMenu==null || !quickMenu.IsOpen) && !menu.Visible;
             var entry=focusCue.Pending && !perchAligned && HasFocusCostume?ActionFrames(character,"focusmate-entry"):null;
-            int frame=focusCue.Step(currentArtId,now,available && ready,app.FocusPaused,entry!=null);
+            int frame=focusCue.Step(FocusTimingArt,now,available && ready,app.FocusPaused,entry!=null);
             if(frame<0)return false;
             string costume=FocusMateCostume;
             if(currentArtId=="steve")

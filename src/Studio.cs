@@ -16,7 +16,7 @@ using System.Windows.Threading;
 [assembly: AssemblyVersion("1.12.1.0")]
 [assembly: AssemblyFileVersion("1.12.1.0")]
 #if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.12.1-preview")]
+[assembly: AssemblyInformationalVersion("1.12.1-kuroneko-home.preview.1")]
 #else
 [assembly: AssemblyInformationalVersion("1.12.1")]
 #endif
@@ -43,7 +43,7 @@ namespace DeskMate
             try
             {
 #if DESKATELIER_PREVIEW
-                string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskAtelier-KuronekoPreview-S1");
+                string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskAtelier-KuronekoHomePreview-R1");
                 Environment.SetEnvironmentVariable("DESKATELIER_DATA",data);
 #else
                 string data=Environment.GetEnvironmentVariable("DESKATELIER_DATA");
@@ -127,7 +127,22 @@ namespace DeskMate
         public string Asset(string filename) { return LookupCustomAsset(filename) ?? Path.Combine(assetFolder,filename); }
         public string CharacterArtId(string role)
         {
-            return role=="mutsumi" && Data.MutsumiOutfit=="stage"?"mutsumi-stage":role;
+            if(role=="mutsumi" && Data.MutsumiOutfit=="stage")return "mutsumi-stage";
+            return KuronekoWardrobe.ArtId(role,Data.KuronekoOutfit,HasKuronekoHomeOutfit);
+        }
+        internal bool HasKuronekoHomeOutfit { get { return File.Exists(Asset("kuroneko-home.png")) &&
+            File.Exists(Asset("kuroneko-home-still.png")); } }
+        internal bool CanWearOutfits(string role){return role=="mutsumi" || (role=="kuroneko" && HasKuronekoHomeOutfit);}
+        internal string WornOutfit(string role){return role=="kuroneko"?Data.KuronekoOutfit:Data.MutsumiOutfit;}
+        internal void WearOutfit(string role,string outfit)
+        {
+            if(role!=Data.Character)return;
+            if(role=="mutsumi"){WearMutsumiOutfit(outfit);return;}
+            if(!KuronekoWardrobe.CanChange(role,outfit,Data.KuronekoOutfit,HasKuronekoHomeOutfit))return;
+            Data.KuronekoOutfit=outfit;
+            Save();Pet.Sync();
+            if(Desk!=null && Desk.IsVisible && (Desk.CurrentTool=="settings" || Desk.CurrentTool=="room" || Desk.CurrentTool=="gift"))
+                Desk.RefreshPage();
         }
         internal void WearMutsumiOutfit(string outfit)
         {
