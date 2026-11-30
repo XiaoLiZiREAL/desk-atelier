@@ -272,6 +272,7 @@ namespace DeskMate
         private void ToggleVisibility()
         {
             if (manuallyHidden || fullscreenHidden) { Reveal(); return; }
+            StopWindowHide(true);
             manuallyHidden = true;
             EndDesktopScene(true);
             pendingClickAt = 0;
@@ -282,6 +283,7 @@ namespace DeskMate
 
         public void Reveal()
         {
+            StopWindowHide(true);
             manuallyHidden = fullscreenHidden = false;
             if(perchTarget!=IntPtr.Zero)UpdatePerch();
             if (!IsVisible && !perchCovered) Show();
@@ -296,6 +298,7 @@ namespace DeskMate
             newScale = Math.Max(.6, Math.Min(2.0, newScale));
             if (scale != newScale)
             {
+                StopWindowHide(true);
                 StopPaperPlane();
                 EndVisit();
                 scale = newScale;
@@ -314,6 +317,8 @@ namespace DeskMate
             if(visitor!=null && visitor.GuestArtId!=app.CharacterArtId(visitor.Guest))EndVisit();
             if (character != wanted || currentArtId != wantedArt)
             {
+                StopWindowHide(true);
+                PlanHide(clock.ElapsedMilliseconds,true);
                 StopPaperPlane();
                 EndDesktopScene(false);
                 ScheduleDesktopScene(true);
@@ -427,6 +432,7 @@ namespace DeskMate
         private void OnPress(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
+            if(FoundHidingPet())return;
             StopPaperPlane();
             var part=FindKuronekoHit(e.GetPosition(sprite));
             kuronekoDeskPressInScene=IsKuroneko && ShowingDesktopScene;
@@ -557,7 +563,7 @@ namespace DeskMate
         private void Tick(object sender, EventArgs e)
         {
             long now = clock.ElapsedMilliseconds;
-            if(worldTick!=0 && now-worldTick>12000){ClearKuronekoMoment();EndDesktopScene(true);ForgetPerformance();EndVisit();RefreshRoutinePace();}
+            if(worldTick!=0 && now-worldTick>12000){StopWindowHide(true);ClearKuronekoMoment();EndDesktopScene(true);ForgetPerformance();EndVisit();RefreshRoutinePace();}
             worldTick=now;
             if(interrupted!=null && now-interrupted.InterruptedAt>MaxInterruption.TotalMilliseconds)
             {interrupted=null;parkedProp.Source=null;}
@@ -572,15 +578,15 @@ namespace DeskMate
                 }
                 if (IsVisible && !pressing) ClampCurrent();
             }
-            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene ||
+            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || hideScene!=null ||
                 (IsKuroneko && kuronekoClip!=null) || (ShowingSteveMining && focusCue.Pending) ? 34 : 80);
             RefreshKaraokeOverlay();
-            if (!IsVisible) { ClearKuronekoMoment(); PresentFocusCompanion(now,false); EndDesktopScene(true); EndVisit(); ForgetPerformance();ambientAt=now+16000; nearbySince = 0; pendingClickAt = 0; return; }
+            if (!IsVisible) { StopWindowHide(true);ClearKuronekoMoment(); PresentFocusCompanion(now,false); EndDesktopScene(true); EndVisit(); ForgetPerformance();ambientAt=now+16000; nearbySince = 0; pendingClickAt = 0; return; }
             // The perch timer owns the sprite while seated. Ordinary idle and
             // transient prop animations must not fight over the same image.
             if(perchAligned)return;
             if(PaperPlaneActive){if(now>=speechUntil)bubble.Visibility=Visibility.Collapsed;return;}
-            if(RenderKuroneko(now,false,false))return;
+            if(RenderWindowHide(now) || RenderKuroneko(now,false,false))return;
             if(AdvanceDesktopScene(now))return;
             parkedProp.Visibility=interrupted!=null && interrupted.Bridge=="guitarbridge" && (PlayingGuitarToMusic || MusicPaperGuitar)
                 ?Visibility.Hidden:Visibility.Visible;
@@ -612,7 +618,7 @@ namespace DeskMate
                 if (!pressing && PlayingGuitarToMusic && TakeStandingGuitar("musicpickup")) return;
                 if (!pressing && AnimateKaraoke(now)) return;
                 if(ResumePerformance(now))return;
-                if(!dragging && !pressing && !kuronekoClicks.HasPending && TryStartDesktopScene(now))return;
+                if(!dragging && !pressing && !kuronekoClicks.HasPending && (TryStartWindowHide(now) || TryStartDesktopScene(now)))return;
                 if (!MusicPlaying && now >= ambientAt && !pressing && !kuronekoClicks.HasPending) {Ambient();if(activePoses!=null || visitor!=null)return;}
                 if (row == Idle && !pressing && TryLook(now)) return;
             }
@@ -873,19 +879,26 @@ namespace DeskMate
             string type = name.ToString();
             if (type == "Progman" || type == "WorkerW" || type == "Shell_TrayWnd" || type == "Shell_SecondaryTrayWnd") return false;
             if (IsZoomed(foreground) && (GetStyle(foreground, -16) & 0x00C00000) == 0x00C00000) return false;
-            NativeRect r;
-            NativeMonitor monitor = new NativeMonitor();
-            monitor.Size = Marshal.SizeOf(typeof(NativeMonitor));
-            if (!GetWindowRect(foreground, out r) || !GetMonitorInfo(MonitorFromWindow(foreground, 2), ref monitor)) return false;
-            if (MonitorFromWindow(foreground, 2) != MonitorFromWindow(handle, 2)) return false;
-            return r.Left <= monitor.Bounds.Left + 1 && r.Top <= monitor.Bounds.Top + 1 &&
-                   r.Right >= monitor.Bounds.Right - 1 && r.Bottom >= monitor.Bounds.Bottom - 1;
+            IntPtr previous=PerchPhysicalCoordinates();
+            try
+            {
+                IntPtr foregroundDisplay=MonitorFromWindow(foreground,2);
+                IntPtr petDisplay=perchTarget!=IntPtr.Zero && perchDisplay!=IntPtr.Zero
+                    ?perchDisplay:MonitorFromWindow(handle,2);
+                if(foregroundDisplay==IntPtr.Zero || foregroundDisplay!=petDisplay)return false;
+                NativeRect bounds;
+                var monitor=new NativeMonitor{Size=Marshal.SizeOf(typeof(NativeMonitor))};
+                return GetWindowRect(foreground,out bounds) && GetMonitorInfo(foregroundDisplay,ref monitor) &&
+                    WindowPerchGeometry.FullscreenOnPetDisplay(true,PerchBounds(bounds),PerchBounds(monitor.Bounds));
+            }
+            finally { RestorePerchDpi(previous); }
         }
 
         public void DisposeTray()
         {
             if (disposed) return;
             disposed = true;
+            StopWindowHide(false);
             StopPaperPlane();
             ClearWindowPerch(false);
             UpdateFlyoutDismissal();

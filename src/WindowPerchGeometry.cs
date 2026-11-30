@@ -155,6 +155,26 @@ namespace DeskMate
             return w*h*2>=(long)paint.Width*paint.Height;
         }
 
+        static PerchRect Intersection(PerchRect a,PerchRect b)
+        {
+            return new PerchRect(Math.Max(a.Left,b.Left),Math.Max(a.Top,b.Top),
+                Math.Min(a.Right,b.Right),Math.Min(a.Bottom,b.Bottom));
+        }
+        internal static bool BlocksWindowSeatOnDisplay(PerchRect upperWindow,PerchRect host,PerchRect paint,int anchorX,PerchRect display)
+        {
+            // Work in physical coordinates on the anchored display. A border
+            // from a neighboring monitor is not evidence that its content covers the seat.
+            if(anchorX<display.Left || anchorX>=display.Right)return false;
+            var visible=Intersection(upperWindow,display);
+            return BlocksWindowSeat(visible,host,Intersection(paint,display),anchorX);
+        }
+        internal static bool FullscreenOnPetDisplay(bool sameDisplay,PerchRect foreground,PerchRect display)
+        {
+            return sameDisplay && foreground.Width>0 && foreground.Height>0 && display.Width>0 && display.Height>0 &&
+                foreground.Left<=display.Left+1 && foreground.Top<=display.Top+1 &&
+                foreground.Right>=display.Right-1 && foreground.Bottom>=display.Bottom-1;
+        }
+
         internal static bool BlocksWindowSeat(PerchRect upperWindow,PerchRect host,PerchRect paint,int anchorX)
         {
             if(upperWindow.Width<=0 || upperWindow.Height<=0 || host.Width<=0 || host.Height<=0)return false;

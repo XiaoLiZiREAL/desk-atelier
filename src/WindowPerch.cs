@@ -290,7 +290,7 @@ namespace DeskMate
                     int center=x+own.Width/2;
                     PerchRect paint=WindowPerchGeometry.PaintedArea(own,x,y,PerchHeadGutter(own),
                         (int)Math.Ceiling(sprite.Width*own.Height/Height));
-                    bool covered=IsWindowSeatCovered(perchTarget,host,paint,center);
+                    bool covered=IsWindowSeatCovered(perchTarget,host,paint,center,display);
                     coveredSustained=perchFocusGrace.Expired(now,!covered,75) || (covered && perchCovered);
                     aligned=!WindowPerchGeometry.NeedsMove(own.Left,own.Top,x,y,perchAligned) ||
                         SetWindowPos(handle,IntPtr.Zero,x,y,0,0,0x1|0x4|0x10);
@@ -326,10 +326,13 @@ namespace DeskMate
             RenderPerch(clock.ElapsedMilliseconds);
         }
 
-        bool IsWindowSeatCovered(IntPtr hostHandle,PerchRect host,PerchRect paint,int anchorX)
+        bool IsWindowSeatCovered(IntPtr hostHandle,PerchRect host,PerchRect paint,int anchorX,IntPtr display)
         {
             // Windows physically above the target determine occlusion. They may
             // stay above it even if focus moves to an app on another display.
+            var monitor=new NativeMonitor{Size=Marshal.SizeOf(typeof(NativeMonitor))};
+            if(display==IntPtr.Zero || !GetMonitorInfo(display,ref monitor))return false;
+            PerchRect screen=PerchBounds(monitor.Bounds);
             IntPtr next=GetWindow(hostHandle,3);
             for(int i=0;next!=IntPtr.Zero && next!=hostHandle && i<256;i++)
             {
@@ -340,13 +343,13 @@ namespace DeskMate
                 NativeRect native;
                 if(!GetWindowRect(candidate,out native))continue;
                 // The estimated outer rect is a fast rejection before DWM and PID checks.
-                if(!WindowPerchGeometry.BlocksWindowSeat(PerchBounds(native),host,paint,anchorX))continue;
+                if(!WindowPerchGeometry.BlocksWindowSeatOnDisplay(PerchBounds(native),host,paint,anchorX,screen))continue;
                 uint pid;
                 if(GetWindowThreadProcessId(candidate,out pid)==0 || pid==GetCurrentProcessId() ||
                     (GetStyle(candidate,-20)&0x20)!=0 || IsPerchCloaked(candidate))continue;
                 PerchRect exact;
                 if(TryReadWindowBounds(candidate,out exact) &&
-                    WindowPerchGeometry.BlocksWindowSeat(exact,host,paint,anchorX))return true;
+                    WindowPerchGeometry.BlocksWindowSeatOnDisplay(exact,host,paint,anchorX,screen))return true;
             }
             return false;
         }

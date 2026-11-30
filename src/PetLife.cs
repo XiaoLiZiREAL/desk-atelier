@@ -299,6 +299,7 @@ namespace DeskMate
         }
         internal void OpeningTool()
         {
+            StopWindowHide(true);
             StopPaperPlane();
             ClearKuronekoMoment();
             EndDesktopScene(true);

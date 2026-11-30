@@ -105,6 +105,18 @@ namespace DeskMate
                     Need(WindowPerchMotion.FrameAt(long.MaxValue,role,mode)<limit,"extreme time safe");
                 }
             }
+            var sideDisplay=new PerchRect(1920,0,3840,1080);
+            var atSeam=new PerchRect(1750,200,1960,400);
+            var seatHost=new PerchRect(1700,350,2180,900);
+            int anchor=1830;
+            var physicalDisplay=new PerchRect(0,0,1920,1080);
+            Need(!WindowPerchGeometry.BlocksWindowSeatOnDisplay(sideDisplay,seatHost,atSeam,anchor,physicalDisplay),"side display cannot occlude seam paint");
+            Need(!WindowPerchGeometry.BlocksWindowSeatOnDisplay(new PerchRect(1916,0,3840,1080),seatHost,atSeam,anchor,physicalDisplay),"side display shadow cannot cover seat");
+            Need(WindowPerchGeometry.BlocksWindowSeatOnDisplay(new PerchRect(1800,270,2240,620),seatHost,atSeam,anchor,physicalDisplay),"a spanning window covering the seat really occludes");
+            Need(WindowPerchGeometry.BlocksWindowSeatOnDisplay(new PerchRect(1780,260,1890,620),seatHost,atSeam,anchor,physicalDisplay),"same display cover still hides without detaching");
+            Need(!WindowPerchGeometry.FullscreenOnPetDisplay(false,sideDisplay,sideDisplay),"fullscreen on the other monitor leaves attached pet alone");
+            Need(WindowPerchGeometry.FullscreenOnPetDisplay(true,physicalDisplay,physicalDisplay),"same monitor fullscreen still hides pet");
+            Need(!WindowPerchGeometry.FullscreenOnPetDisplay(true,new PerchRect(0,0,1920,1040),physicalDisplay),"working area maximized window is not fullscreen");
             var grace=new PerchFocusGrace();
             Need(!grace.Expired(100,true,450),"host remains attached");
             Need(!grace.Expired(115,false,450) && !grace.Expired(420,false,450),"short popup does not move or hide pet");
