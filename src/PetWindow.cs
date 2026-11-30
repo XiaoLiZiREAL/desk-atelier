@@ -33,7 +33,7 @@ namespace DeskMate
         private Drawing.Icon trayIcon;
         private IntPtr handle;
         private Forms.ToolStripMenuItem visibilityItem, quietItem, topItem, musicItem;
-        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem;
+        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem, paperPlaneItem;
         const string UniformLabel="月之森制服", StageLabel="红贝雷帽演出服";
         private bool manuallyHidden, fullscreenHidden, pressing, dragging, disposed;
         private NativePoint pressPoint, pressWindow;
@@ -140,6 +140,7 @@ namespace DeskMate
             musicItem.CheckOnClick=true;
             AddTray("便签",delegate{app.Open("notes");});
             AddTray("礼物",delegate{app.Open("gift");});
+            paperPlaneItem=AddTray("纸飞机",QueuePaperPlane);
             outfitItem=new Forms.ToolStripMenuItem("换衣服");menu.Items.Add(outfitItem);
             uniformItem=new Forms.ToolStripMenuItem(UniformLabel,null,delegate{app.WearMutsumiOutfit("uniform");});
             stageItem=new Forms.ToolStripMenuItem(StageLabel,null,delegate{app.WearMutsumiOutfit("stage");});
@@ -211,6 +212,7 @@ namespace DeskMate
             music.Unchecked+=changeMusic;
             AddOverlay(popup,"便签","\uE70B",delegate{app.Open("notes");});
             AddOverlay(popup,"礼物","\uE7B8",delegate{app.Open("gift");});
+            if(SupportsPaperPlane && perchTarget==IntPtr.Zero)AddOverlay(popup,"纸飞机","\uE709",QueuePaperPlane);
             if(perchTarget!=IntPtr.Zero)AddOverlay(popup,LeavePerchText,"\uE72B",RequestPerchExit);
             if(character=="mutsumi")AddOverlay(popup,"换衣服","\uE790",delegate{QueueMenu(true);});
             popup.Items.Add(divider);
@@ -247,6 +249,7 @@ namespace DeskMate
             topItem.Checked = app.Data.AlwaysOnTop;
             musicItem.Checked = app.Data.SingAlongEnabled;
             outfitItem.Visible=character=="mutsumi";
+            paperPlaneItem.Visible=SupportsPaperPlane && perchTarget==IntPtr.Zero;
             leavePerchItem.Visible=perchTarget!=IntPtr.Zero;
             uniformItem.Checked=app.Data.MutsumiOutfit!="stage";stageItem.Checked=!uniformItem.Checked;
         }
@@ -281,6 +284,7 @@ namespace DeskMate
             newScale = Math.Max(.6, Math.Min(2.0, newScale));
             if (scale != newScale)
             {
+                StopPaperPlane();
                 EndVisit();
                 scale = newScale;
                 sprite.Width = 152 * scale;
@@ -298,6 +302,7 @@ namespace DeskMate
             if(visitor!=null && visitor.GuestArtId!=app.CharacterArtId(visitor.Guest))EndVisit();
             if (character != wanted || currentArtId != wantedArt)
             {
+                StopPaperPlane();
                 EndDesktopScene(false);
                 ScheduleDesktopScene(true);
                 ClearWindowPerch(true);
@@ -409,6 +414,7 @@ namespace DeskMate
         private void OnPress(object sender, MouseButtonEventArgs e)
         {
             e.Handled = true;
+            StopPaperPlane();
             var part=FindKuronekoHit(e.GetPosition(sprite));
             kuronekoDeskPressInScene=IsKuroneko && ShowingDesktopScene;
             if(part.Target==KuronekoTarget.None && !kuronekoDeskPressInScene) EndDesktopScene(true);
@@ -560,6 +566,7 @@ namespace DeskMate
             // The perch timer owns the sprite while seated. Ordinary idle and
             // transient prop animations must not fight over the same image.
             if(perchAligned)return;
+            if(PaperPlaneActive){if(now>=speechUntil)bubble.Visibility=Visibility.Collapsed;return;}
             if(RenderKuroneko(now,false,false))return;
             if(AdvanceDesktopScene(now))return;
             parkedProp.Visibility=interrupted!=null && interrupted.Bridge=="guitarbridge" && (PlayingGuitarToMusic || MusicPaperGuitar)
@@ -863,6 +870,7 @@ namespace DeskMate
         {
             if (disposed) return;
             disposed = true;
+            StopPaperPlane();
             ClearWindowPerch(false);
             UpdateFlyoutDismissal();
             timer.Stop();

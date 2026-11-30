@@ -13,12 +13,12 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("窗边手记")]
 [assembly: AssemblyProduct("窗边手记 · Desk Atelier")]
 [assembly: AssemblyDescription("离线 Windows 桌面伙伴")]
-[assembly: AssemblyVersion("1.12.0.0")]
-[assembly: AssemblyFileVersion("1.12.0.0")]
+[assembly: AssemblyVersion("1.12.1.0")]
+[assembly: AssemblyFileVersion("1.12.1.0")]
 #if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.12.0-kuroneko.preview")]
+[assembly: AssemblyInformationalVersion("1.12.1-preview")]
 #else
-[assembly: AssemblyInformationalVersion("1.12.0")]
+[assembly: AssemblyInformationalVersion("1.12.1")]
 #endif
 
 namespace DeskMate
