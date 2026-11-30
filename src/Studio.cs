@@ -13,12 +13,12 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("窗边手记")]
 [assembly: AssemblyProduct("窗边手记 · Desk Atelier")]
 [assembly: AssemblyDescription("离线 Windows 桌面伙伴")]
-[assembly: AssemblyVersion("1.12.3.0")]
-[assembly: AssemblyFileVersion("1.12.3.0")]
+[assembly: AssemblyVersion("1.12.4.0")]
+[assembly: AssemblyFileVersion("1.12.4.0")]
 #if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.12.2-cat-cameo-preview-r1")]
+[assembly: AssemblyInformationalVersion("1.12.4-movie-preview")]
 #else
-[assembly: AssemblyInformationalVersion("1.12.3")]
+[assembly: AssemblyInformationalVersion("1.12.4")]
 #endif
 
 namespace DeskMate
@@ -43,7 +43,7 @@ namespace DeskMate
             try
             {
 #if DESKATELIER_PREVIEW
-                string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskAtelier-KuronekoCatPreview-R1");
+                string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskAtelier-MoviePreview-R1");
                 Environment.SetEnvironmentVariable("DESKATELIER_DATA",data);
 #else
                 string data=Environment.GetEnvironmentVariable("DESKATELIER_DATA");

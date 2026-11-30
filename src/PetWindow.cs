@@ -138,6 +138,10 @@ namespace DeskMate
             AddTray("番茄钟",delegate{app.Open("focus");});
             musicItem=AddTray("听音乐",delegate{app.Music.SetEnabled(musicItem.Checked);});
             musicItem.CheckOnClick=true;
+            movieItem=AddTray("一起看电影",delegate{SetWatchMovies(movieItem.Checked);});
+            movieItem.CheckOnClick=true;
+            movieStatusItem=AddTray(MovieWebStatus(),delegate{});movieStatusItem.Enabled=false;
+            AddTray("手动陪看／暂停",ToggleManualMovie);
             AddTray("便签",delegate{app.Open("notes");});
             AddTray("礼物",delegate{app.Open("gift");});
             paperPlaneItem=AddTray("纸飞机",QueuePaperPlane);
@@ -218,6 +222,16 @@ namespace DeskMate
             };
             music.Checked+=changeMusic;
             music.Unchecked+=changeMusic;
+            if(CanWatchMovie){
+                var movies=AddOverlay(popup,"一起看电影","\uE714",null);
+                movies.IsCheckable=true;movies.IsChecked=app.Data.WatchMoviesEnabled;
+                RoutedEventHandler changed=delegate{SetWatchMovies(movies.IsChecked);movieItem.Checked=movies.IsChecked;};
+                movies.Checked+=changed;movies.Unchecked+=changed;
+                var movieStatus=AddOverlay(popup,MovieWebStatus(),"\uE946",null);movieStatus.IsEnabled=false;
+                AddOverlay(popup,"手动陪看／暂停","\uE768",ToggleManualMovie);
+                if(ShowingMovie || movieManual)AddOverlay(popup,"结束本次陪看","\uE711",delegate{
+                    CancelWatchMovie();movieCooldown=clock.ElapsedMilliseconds+10000;DrawFrame(Idle,0);});
+            }
             AddOverlay(popup,"便签","\uE70B",delegate{app.Open("notes");});
             AddOverlay(popup,"礼物","\uE7B8",delegate{app.Open("gift");});
             if(SupportsPaperPlane && perchTarget==IntPtr.Zero)AddOverlay(popup,"纸飞机","\uE709",QueuePaperPlane);
@@ -257,6 +271,7 @@ namespace DeskMate
             quietItem.Checked = app.Data.Quiet;
             topItem.Checked = app.Data.AlwaysOnTop;
             musicItem.Checked = app.Data.SingAlongEnabled;
+            movieItem.Checked=app.Data.WatchMoviesEnabled;movieItem.Visible=CanWatchMovie;movieStatusItem.Visible=CanWatchMovie;movieStatusItem.Text=MovieWebStatus();
             outfitItem.Visible=app.CanWearOutfits(character);
             uniformItem.Visible=stageItem.Visible=character=="mutsumi";
             gothicItem.Visible=homeItem.Visible=character=="kuroneko" && app.HasKuronekoHomeOutfit;
@@ -317,6 +332,7 @@ namespace DeskMate
             if(visitor!=null && visitor.GuestArtId!=app.CharacterArtId(visitor.Guest))EndVisit();
             if (character != wanted || currentArtId != wantedArt)
             {
+                CancelWatchMovie();
                 StopWindowHide(true);
                 PlanHide(clock.ElapsedMilliseconds,true);
                 StopPaperPlane();
@@ -474,6 +490,7 @@ namespace DeskMate
                 lastDropAvailable=false;
                 EndVisit();
                 dragging=true;
+                InterruptMovieWalkForDrag(clock.ElapsedMilliseconds);
                 BeginDragMotion();
                 InterruptPerformance();
                 pendingClickAt=0;bubble.Visibility=Visibility.Collapsed;
@@ -576,11 +593,12 @@ namespace DeskMate
                     fullscreenHidden = hide;
                     if (!manuallyHidden) { if (hide) { EndDesktopScene(true); EndVisit(); Hide(); } else if(!perchCovered)Show(); }
                 }
-                if (IsVisible && !pressing) ClampCurrent();
+                if (IsVisible && !pressing && !WalkingToMovie) ClampCurrent();
             }
-            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || ShowingCatCameo || hideScene!=null ||
+            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || WalkingToMovie || ShowingMovie || ShowingCatCameo || hideScene!=null ||
                 (IsKuroneko && kuronekoClip!=null) || (ShowingSteveMining && focusCue.Pending) ? 34 : 80);
             RefreshKaraokeOverlay();
+            if(TickWatchMovie(now))return;
             if (!IsVisible) { StopWindowHide(true);CancelCatCameo();ClearKuronekoMoment(); PresentFocusCompanion(now,false); EndDesktopScene(true); EndVisit(); ForgetPerformance();ambientAt=now+16000; nearbySince = 0; pendingClickAt = 0; return; }
             // The perch timer owns the sprite while seated. Ordinary idle and
             // transient prop animations must not fight over the same image.
@@ -899,6 +917,7 @@ namespace DeskMate
         {
             if (disposed) return;
             disposed = true;
+            CancelWatchMovie();
             StopWindowHide(false);
             StopPaperPlane();
             ClearWindowPerch(false);

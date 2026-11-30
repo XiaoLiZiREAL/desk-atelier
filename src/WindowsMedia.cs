@@ -266,7 +266,7 @@ namespace DeskMate
         bool freshTrack;
         internal WinMediaSource(Action changed) { this.changed=changed; }
 
-        static async Task<T> Result<T>(IAsyncOperation<T> operation)
+        internal static async Task<T> Result<T>(IAsyncOperation<T> operation)
         {
             var completion=new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             operation.Completed=delegate(IAsyncOperation<T> op,AsyncStatus status)
