@@ -249,10 +249,10 @@ namespace DeskMate
         private bool AnimateKaraoke(long now)
         {
             if(!KaraokeVisible || !lyricPlaying)return false;
-            if(IsKuroneko && app.FocusActive && !app.FocusPaused){StopSongMovement();return false;}
+            if((IsKuroneko || IsKuronekoHome) && app.FocusActive && !app.FocusPaused){StopSongMovement();return false;}
             dancing=true;
             long elapsed=Math.Max(0,now-singingSince);
-            if(IsKuroneko && musicMotion!=MusicMotion.Singing && musicMotion!=MusicMotion.Stopped)
+            if((IsKuroneko || IsKuronekoHome) && musicMotion!=MusicMotion.Singing && musicMotion!=MusicMotion.Stopped)
             {
                 var listening=ActionFrames(character,"listenbeat");
                 if(listening!=null)
@@ -264,7 +264,7 @@ namespace DeskMate
             if(musicMotion==MusicMotion.Singing){
                 var singing=ActionFrames(character,"song");
                 if(singing!=null){
-                    ShowPose(singing[IsKuroneko?KuronekoChoreography.Singing(elapsed,lyricFraction):ActionScore.SungPose(elapsed,lyricFraction)]);
+                    ShowPose(singing[(IsKuroneko || IsKuronekoHome)?KuronekoChoreography.Singing(elapsed,lyricFraction):ActionScore.SungPose(elapsed,lyricFraction)]);
                     return true;
                 }
             }

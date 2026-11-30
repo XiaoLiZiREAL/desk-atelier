@@ -16,7 +16,7 @@ using System.Windows.Threading;
 [assembly: AssemblyVersion("1.12.1.0")]
 [assembly: AssemblyFileVersion("1.12.1.0")]
 #if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.12.1-kuroneko-home.preview.1")]
+[assembly: AssemblyInformationalVersion("1.12.1-kuroneko-home.preview.2")]
 #else
 [assembly: AssemblyInformationalVersion("1.12.1")]
 #endif

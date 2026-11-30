@@ -283,6 +283,9 @@ namespace DeskMate
         void ReleaseCharacterActions(string old)
         {
             if(old==null || (old!="mutsumi" && old!="kuroneko" && old!=KuronekoWardrobe.HomeArt && CompanionArchive.IsBuiltin(old)))return;
+            if(old==KuronekoWardrobe.HomeArt){
+                foreach(string key in authored.Keys.Where(k=>k.StartsWith(old+"|",StringComparison.Ordinal)).ToArray())authored.Remove(key);
+            }
             foreach(string key in ActionScore.Names){authored.Remove(old+"|"+key);floorDrawings.Remove(old+"|"+key);}
         }
         bool AdvancePerformance(long now)

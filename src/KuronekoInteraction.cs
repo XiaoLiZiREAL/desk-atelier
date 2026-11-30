@@ -76,7 +76,7 @@ namespace DeskMate
         }
         void ClearKuronekoMoment()
         {
-            if(!IsKuroneko)return;
+            if(!IsKuroneko && !IsKuronekoHome)return;
             ClearKuronekoStoryArt();kuronekoGaze.Reset();kuronekoNote=null;kuronekoLayout=null;ReleaseKuronekoPixels();
         }
         BitmapSource[] KuronekoFrames(string key)
@@ -180,11 +180,12 @@ namespace DeskMate
         }
         bool QueueKuronekoSeatedNote(bool returning)
         {
-            if(!IsKuroneko || !perchAligned || perchCovered)return false;
+            if((!IsKuroneko && !IsKuronekoHome) || !perchAligned || perchCovered)return false;
             // The actual note was handled upstream. Don't play a second full-body
             // scene over a running focus session or fall back to a standing cue.
             if(app.FocusActive && !app.FocusPaused){kuronekoNote=null;return true;}
-            var art=KuronekoFrames(returning?"seat-return-note":"seat-note");
+            var art=IsKuronekoHome?LoadPerchAtlas(returning?"window-return-note-kuroneko-home.png":"window-note-kuroneko-home.png",6):
+                KuronekoFrames(returning?"seat-return-note":"seat-note");
             if(art==null)return false;
             kuronekoNote=art;kuronekoNoteReturning=returning;
             kuronekoNoteNotice=-1;kuronekoNotePointerInside=KuronekoNotePointerInFan();
@@ -193,7 +194,7 @@ namespace DeskMate
         }
         bool RenderKuronekoNote(long now)
         {
-            if(kuronekoNote==null || !IsKuroneko || !perchAligned || perchCovered)return false;
+            if(kuronekoNote==null || (!IsKuroneko && !IsKuronekoHome) || !perchAligned || perchCovered)return false;
             if(app.FocusActive && !app.FocusPaused){kuronekoNote=null;return false;}
             long elapsed=now-kuronekoNoteStart;
             if(kuronekoNoteReturning && kuronekoNoteNotice<0)
@@ -213,7 +214,7 @@ namespace DeskMate
             double scale=Math.Min(sprite.ActualWidth/192.0,sprite.ActualHeight/208.0);
             double x=(p.X-(sprite.ActualWidth-192*scale)/2)/scale;
             double y=(p.Y-(sprite.ActualHeight-208*scale)/2)/scale;
-            return x>=16 && x<=62 && y>=63 && y<=103;
+            return IsKuronekoHome?x>=108 && x<=173 && y>=75 && y<=132:x>=16 && x<=62 && y>=63 && y<=103;
         }
         bool RenderKuroneko(long now,bool seated,bool neutral,bool shoes=false)
         {
