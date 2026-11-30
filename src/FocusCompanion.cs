@@ -45,7 +45,8 @@ namespace DeskMate
                 !app.Data.Quiet && (IsKuroneko || IsKuronekoHome || !MusicPlaying) && !PerformingPaper &&
                 (quickMenu==null || !quickMenu.IsOpen) && !menu.Visible;
             var entry=focusCue.Pending && !perchAligned && HasFocusCostume?ActionFrames(character,"focusmate-entry"):null;
-            int frame=focusCue.Step(FocusTimingArt,now,available && ready,app.FocusPaused,entry!=null);
+            var exit=IsKuronekoHome && entry!=null && !app.FocusActive?ActionFrames(character,"focusmate-exit"):null;
+            int frame=focusCue.Step(FocusTimingArt,now,available && ready,app.FocusPaused,entry!=null,exit!=null);
             if(frame<0)return false;
             string costume=FocusMateCostume;
             if(currentArtId=="steve")
@@ -63,7 +64,10 @@ namespace DeskMate
                 return true;
             }
             var poses=ActionFrames(character,costume);
-            if(frame>=FocusCompanionCue.BridgeFirst)
+            if(frame>=FocusCompanionCue.ExitFirst){
+                poses=exit;frame-=FocusCompanionCue.ExitFirst;
+            }
+            else if(frame>=FocusCompanionCue.BridgeFirst)
             {
                 if(entry==null)return false;
                 poses=entry;

@@ -34,6 +34,10 @@ namespace DeskMate
             return poses[poses.Length-1];
         }
         static readonly Dictionary<string,ActionScore> scores=new Dictionary<string,ActionScore>{
+            {"hometidy",new ActionScore(520,440,670,900,560,820)},
+            {"homediscs",new ActionScore(480,550,720,850,680,890)},
+            {"homerest",new ActionScore(new[]{0,1,2,3,4,5,6,7},new[]{300,320,370,3000,490,380,340,430})},
+            {"homecarry",new ActionScore(125,140,120,140,130,135)},
             {"homebreakfast",new ActionScore(new[]{0,1,2,3,4,5,6,7},KuronekoWardrobe.BreakfastHolds)},
             {"tea",new ActionScore(new[]{0,1,2,3,2,3,4,5},new[]{540,380,560,1180,340,870,570,720})},
             {"game",new ActionScore(new[]{0,1,2,3,4,5},new[]{570,660,670,600,940,730})},
@@ -268,9 +272,30 @@ namespace DeskMate
         void FinishPerformance()
         {
             bool paper=PerformingPaper;
+            bool takeManuscript=IsKuronekoHome && performance=="projectfinish" && independentPerformance && !perchAligned;
             CompleteProjectChapter();
             StopPerformance();SetEffect(Idle,0);ambientAt=NextAmbient();
-            if(paper)RefreshKaraokeOverlay();
+            if(takeManuscript)BeginHomeCarry();
+            else if(paper)RefreshKaraokeOverlay();
+        }
+        int homeCarryFrom,homeCarryTo,homeCarryTop;
+        void BeginHomeCarry()
+        {
+            NativeRect rect;
+            if(pressing || dragging || app.Data.Quiet || ToolOpen() || !GetWindowRect(handle,out rect))return;
+            NativeMonitor mon=new NativeMonitor{Size=System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMonitor))};
+            if(!GetMonitorInfo(MonitorFromWindow(handle,2),ref mon))return;
+            int stride=Math.Max(20,Math.Min(64,(int)(sprite.Width*.31)));
+            int right=mon.Work.Right-(rect.Right-rect.Left);
+            int destination=rect.Left+stride<=right?rect.Left+stride:Math.Max(mon.Work.Left,rect.Left-stride);
+            if(Math.Abs(destination-rect.Left)<14 || !BeginPerformance("homecarry",false))return;
+            homeCarryFrom=rect.Left;homeCarryTo=destination;homeCarryTop=rect.Top;
+            if(homeCarryTo<homeCarryFrom)
+            {
+                var turned=new BitmapSource[activePoses.Length];
+                for(int i=0;i<turned.Length;i++){var cell=new TransformedBitmap(activePoses[i],new System.Windows.Media.ScaleTransform(-1,1));cell.Freeze();turned[i]=cell;}
+                activePoses=turned;ShowPose(turned[0]);
+            }
         }
         internal void OpeningTool()
         {
@@ -305,7 +330,13 @@ namespace DeskMate
             if(IsKuroneko && performance=="rest")score=ActionScore.KuronekoRest;
             if(IsKuroneko && performance=="returnnote")score=ActionScore.KuronekoReturnNote;
             if(performance=="quietrest" && activePoses.Length==11)score=ActionScore.QuietRestWithStool;
-            if(t>=score.Duration){FinishPerformance();return false;}
+            if(performance=="homecarry"){
+                if(pressing || dragging || ToolOpen() || app.Data.Quiet || app.FocusActive){StopPerformance();return false;}
+                double amount=Math.Min(1,t/(double)score.Duration);
+                Position((int)Math.Round(homeCarryFrom+(homeCarryTo-homeCarryFrom)*amount),homeCarryTop);
+                if(amount>=1)RememberPosition();
+            }
+            if(t>=score.Duration){FinishPerformance();return activePoses!=null;}
             int pose=score.At(t);
             ShowPose(activePoses[pose]);
             if(performance=="mortispose" && pose==4 && !encoreLineSaid){

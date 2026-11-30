@@ -637,9 +637,12 @@ namespace DeskMate
             if (!GetCursorPos(out p) || !sprite.IsVisible) return false;
             Point eye = sprite.PointToScreen(new Point(sprite.ActualWidth * .50, sprite.ActualHeight * .37));
             double dx = p.X - eye.X, dy = p.Y - eye.Y;
-            if(IsKuroneko)
+            if(IsKuroneko || IsKuronekoHome)
             {
-                int look=kuronekoGaze.Look(now,dx,dy,sprite.ActualWidth,KuronekoMayInteract() && !kuronekoClicks.HasPending);
+                bool canLook=IsKuroneko?KuronekoMayInteract() && !kuronekoClicks.HasPending:
+                    IsVisible && !manuallyHidden && !fullscreenHidden && !app.Data.Quiet && !app.FocusActive &&
+                    !perchAligned && !MusicPlaying && !PerformingPaper && !dragging && visitor==null && !KuronekoToolsOpen() && bridgeKind==null;
+                int look=kuronekoGaze.Look(now,dx,dy,sprite.ActualWidth,canLook);
                 if(look<0)return false;
                 DrawFrame(9+look/8,look%8);
                 return true;

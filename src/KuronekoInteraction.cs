@@ -188,6 +188,7 @@ namespace DeskMate
                 KuronekoFrames(returning?"seat-return-note":"seat-note");
             if(art==null)return false;
             kuronekoNote=art;kuronekoNoteReturning=returning;
+            if(IsKuronekoHome && windowSeatRoutine!=null)windowSeatRoutine.InterruptForGesture(clock.ElapsedMilliseconds);
             kuronekoNoteNotice=-1;kuronekoNotePointerInside=KuronekoNotePointerInFan();
             kuronekoNoteStart=clock.ElapsedMilliseconds;
             return true;

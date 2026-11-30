@@ -172,7 +172,7 @@ namespace DeskMate
             var cup=independentPerformance && HoldingCup(now-performanceStart)?ActionFrames(character,"propbridge"):null;
             carriedPose=independentPerformance?sprite.Source as BitmapSource:null;
             ClearBridge();
-            var novel=IsKuroneko && (independentPerformance && (performance=="focus" || performance.StartsWith("project",StringComparison.Ordinal)))?
+            var novel=(IsKuroneko || IsKuronekoHome) && (independentPerformance && (performance=="focus" || performance.StartsWith("project",StringComparison.Ordinal)))?
                 ActionFrames(character,"authorcarry"):null;
             if(novel!=null)
             {

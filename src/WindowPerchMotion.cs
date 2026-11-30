@@ -94,6 +94,33 @@ namespace DeskMate
         internal SeatPose(bool activity,int frame,bool lounge=false,bool swing=false){Activity=activity;Frame=frame;Lounge=lounge;Swing=swing;}
     }
 
+    // The home outfit has its own fixed-anchor whole drawings; no gothic cels.
+    internal static class HomeSeatMotion
+    {
+        internal const int SwingCount=8,LoungeCount=24;
+        internal static readonly int[] SwingFrames={0,1,2,3,4,5,6,7,4,1,2,3,4,5,6,7,0};
+        internal static readonly int[] SwingMs={280,140,240,175,350,155,225,170,260,140,250,175,320,155,235,170,350};
+        internal static readonly int[][] Holds={
+            new[]{260,340,425,4300,1900,370,430,430},
+            new[]{300,360,480,4000,1800,440,420,430},
+            new[]{300,515,640,720,1400,700,630,450}};
+        internal static SeatPose At(int beat,long t,out bool ended)
+        {
+            ended=true;
+            if(t<0 || beat<0 || beat>3)return new SeatPose(false,0);
+            var ms=beat==0?SwingMs:Holds[beat-1];
+            for(int i=0;i<ms.Length;i++) {
+                if(t<ms[i]){
+                    ended=false;
+                    return beat==0?new SeatPose(false,SwingFrames[i],false,true):
+                        new SeatPose(false,(beat-1)*8+i,true);
+                }
+                t-=ms[i];
+            }
+            return new SeatPose(false,0);
+        }
+    }
+
     // The window coordinates and the pet's mood clock are deliberately independent.
     // A held neutral cel is the normal state; a moment may be skipped after sleep.
     internal sealed class WindowSeatRoutine
@@ -105,6 +132,8 @@ namespace DeskMate
 
         readonly bool canLounge,canSwing;
         int eventKind=-1,lastKind=-1,visits,untilActivity;
+        int homeBeat=-1,homeNext;
+        static readonly int[] HomeOrder={0,1,0,2,0,3,1,0,2,3};
         bool proneNext;
         long start,next,nextLounge,previous=-1;
         internal static readonly int[] SideCels={22,23,24,25,26,25,27,23,22};
@@ -217,15 +246,18 @@ namespace DeskMate
             previous=-1;
             next=now+random.Next(3100,5101);
             if(canLounge){nextLounge=now+random.Next(35000,60001);proneNext=random.Next(2)==1;}
+            homeBeat=-1;homeNext=0;
+            if(role==KuronekoWardrobe.HomeArt)next=now+random.Next(7800,10501);
         }
         internal void InterruptForGesture(long now)
         {
-            eventKind=-1;next=now+3400;previous=now;
+            eventKind=homeBeat=-1;next=now+3400;previous=now;
         }
         internal SeatPose At(long now,bool quiet,bool holdNewActivity=false)
         {
             if(previous>=0 && (now<previous || now-previous>12500))Reset(now);
             previous=now;
+            if(role==KuronekoWardrobe.HomeArt)return HomeAt(now,quiet,holdNewActivity);
             if(quiet && eventKind>=5){eventKind=-1;next=now+6000;}
             if(eventKind<0 && now>=next && !holdNewActivity)
             {
@@ -301,6 +333,25 @@ namespace DeskMate
             }
             eventKind=-1;
             next=now+(quiet?random.Next(6500,10501):random.Next(3800,8501));
+            return new SeatPose(false,0);
+        }
+
+        SeatPose HomeAt(long now,bool quiet,bool holdNewActivity)
+        {
+            if(quiet){homeBeat=-1;next=now+6500;return new SeatPose(false,0);}
+            if(homeBeat<0 && now>=next && !holdNewActivity){
+                for(int attempt=0;attempt<HomeOrder.Length;attempt++){
+                    int choice=HomeOrder[homeNext%HomeOrder.Length];homeNext++;
+                    if((choice==0 && !canSwing) || (choice>0 && !canLounge))continue;
+                    homeBeat=choice;start=now;break;
+                }
+                if(homeBeat<0)next=now+12000;
+            }
+            if(homeBeat>=0){
+                bool ended;var pose=HomeSeatMotion.At(homeBeat,now-start,out ended);
+                if(!ended)return pose;
+                homeBeat=-1;next=now+random.Next(4600,7901);
+            }
             return new SeatPose(false,0);
         }
     }

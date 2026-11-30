@@ -79,10 +79,10 @@ namespace DeskMate
             if(poses==null)return false;
             perchPoses=poses;
             perchStillPoses=LoadPerchAtlas("window-rest-"+currentArtId+".png",6);
-            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",IsKuroneko?12:28);
+            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",IsKuroneko?12:IsKuronekoHome?HomeSeatMotion.LoungeCount:28);
             if(IsKuroneko && perchLoungePoses==null)
                 perchLoungePoses=LoadPerchAtlas("window-lounge-kuroneko.png",6);
-            perchSwingPoses=currentArtId=="steve"?null:LoadPerchAtlas("window-swing-"+currentArtId+".png",IsKuroneko?8:WindowSeatRoutine.SwingPoseCount);
+            perchSwingPoses=currentArtId=="steve"?null:LoadPerchAtlas("window-swing-"+currentArtId+".png",IsKuronekoHome?HomeSeatMotion.SwingCount:IsKuroneko?8:WindowSeatRoutine.SwingPoseCount);
             homePerchEntry=IsKuronekoHome?LoadPerchAtlas("window-sit-entry-kuroneko-home.png",8):null;
             perchPoseArt=currentArtId;
             return true;

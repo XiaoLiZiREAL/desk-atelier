@@ -52,7 +52,7 @@ namespace DeskMate
         internal bool Started { get { return entered; } }
         internal int Cycle { get; private set; }
         internal bool ReachedEnd { get { return exiting && completed; } }
-        internal const int BridgeFirst=256;
+        internal const int BridgeFirst=256, ExitFirst=512;
 
         internal void Start(int mineSeed=0)
         {
@@ -67,7 +67,7 @@ namespace DeskMate
             inSession=false; exiting=entered; completed=success;
             outTime=0; outFrom=held; previous=-1;
         }
-        internal int Step(string art,long now,bool ready,bool paused,bool hasBridge=false)
+        internal int Step(string art,long now,bool ready,bool paused,bool hasBridge=false,bool hasExit=false)
         {
             int index=Array.IndexOf(Roles,art);
             if(index!=role || (inSession && bridge!=hasBridge))
@@ -87,6 +87,11 @@ namespace DeskMate
             {
                 outTime+=delta;
                 if(outTime<170)return outFrom;
+                if(hasExit && bridge && outFrom>=0 && outFrom<BridgeFirst){
+                    int cel=(int)((outTime-170)/190);
+                    if(cel<6)return ExitFirst+cel;
+                    exiting=entered=false;return held=-1;
+                }
                 if(art=="steve")
                 {
                     // Finishing the timer cannot break a block early or give an
