@@ -563,7 +563,7 @@ namespace DeskMate
         private void Tick(object sender, EventArgs e)
         {
             long now = clock.ElapsedMilliseconds;
-            if(worldTick!=0 && now-worldTick>12000){StopWindowHide(true);ClearKuronekoMoment();EndDesktopScene(true);ForgetPerformance();EndVisit();RefreshRoutinePace();}
+            if(worldTick!=0 && now-worldTick>12000){StopWindowHide(true);CancelCatCameo();ClearKuronekoMoment();EndDesktopScene(true);ForgetPerformance();EndVisit();RefreshRoutinePace();}
             worldTick=now;
             if(interrupted!=null && now-interrupted.InterruptedAt>MaxInterruption.TotalMilliseconds)
             {interrupted=null;parkedProp.Source=null;}
@@ -578,14 +578,15 @@ namespace DeskMate
                 }
                 if (IsVisible && !pressing) ClampCurrent();
             }
-            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || hideScene!=null ||
+            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || ShowingCatCameo || hideScene!=null ||
                 (IsKuroneko && kuronekoClip!=null) || (ShowingSteveMining && focusCue.Pending) ? 34 : 80);
             RefreshKaraokeOverlay();
-            if (!IsVisible) { StopWindowHide(true);ClearKuronekoMoment(); PresentFocusCompanion(now,false); EndDesktopScene(true); EndVisit(); ForgetPerformance();ambientAt=now+16000; nearbySince = 0; pendingClickAt = 0; return; }
+            if (!IsVisible) { StopWindowHide(true);CancelCatCameo();ClearKuronekoMoment(); PresentFocusCompanion(now,false); EndDesktopScene(true); EndVisit(); ForgetPerformance();ambientAt=now+16000; nearbySince = 0; pendingClickAt = 0; return; }
             // The perch timer owns the sprite while seated. Ordinary idle and
             // transient prop animations must not fight over the same image.
-            if(perchAligned)return;
-            if(PaperPlaneActive){if(now>=speechUntil)bubble.Visibility=Visibility.Collapsed;return;}
+            if(perchAligned){CancelCatCameo();return;}
+            if(PaperPlaneActive){CancelCatCameo();if(now>=speechUntil)bubble.Visibility=Visibility.Collapsed;return;}
+            if(AdvanceCatCameo(now))return;
             if(RenderWindowHide(now) || RenderKuroneko(now,false,false))return;
             if(AdvanceDesktopScene(now))return;
             parkedProp.Visibility=interrupted!=null && interrupted.Bridge=="guitarbridge" && (PlayingGuitarToMusic || MusicPaperGuitar)
@@ -618,7 +619,7 @@ namespace DeskMate
                 if (!pressing && PlayingGuitarToMusic && TakeStandingGuitar("musicpickup")) return;
                 if (!pressing && AnimateKaraoke(now)) return;
                 if(ResumePerformance(now))return;
-                if(!dragging && !pressing && !kuronekoClicks.HasPending && (TryStartWindowHide(now) || TryStartDesktopScene(now)))return;
+                if(!dragging && !pressing && !kuronekoClicks.HasPending && (TryStartWindowHide(now) || TryStartCatCameo(now) || TryStartDesktopScene(now)))return;
                 if (!MusicPlaying && now >= ambientAt && !pressing && !kuronekoClicks.HasPending) {Ambient();if(activePoses!=null || visitor!=null)return;}
                 if (row == Idle && !pressing && TryLook(now)) return;
             }
