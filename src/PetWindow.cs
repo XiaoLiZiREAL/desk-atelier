@@ -102,7 +102,7 @@ namespace DeskMate
                 if(IsKuroneko && !kuronekoOwnRelease)kuronekoClicks.Cancel();
                 bool moved=dragging;pressing=dragging=false;
                 PerchBadge(false);
-                if(moved)FinishDragMotion();
+                if(moved){FinishMovieDrag(clock.ElapsedMilliseconds);FinishDragMotion();}
             };
             sprite.MouseRightButtonUp += delegate(object sender, MouseButtonEventArgs args) {
                 pendingClickAt = 0;
@@ -113,6 +113,8 @@ namespace DeskMate
             SourceInitialized += delegate {
                 handle = new WindowInteropHelper(this).Handle;
                 HwndSource.FromHwnd(handle).AddHook(HandleFlyoutInput);
+                HwndSource.FromHwnd(handle).AddHook(HandleTypingInput);
+                IsVisibleChanged+=delegate{ if(!IsVisible)ClearTypingPose(); SyncTypingInput(clock.ElapsedMilliseconds); };
                 long style = GetStyle(handle, -20);
                 SetStyle(handle, -20, (style | 0x08000000L | 0x80L) & ~0x40000L);
             };
@@ -140,6 +142,8 @@ namespace DeskMate
             musicItem.CheckOnClick=true;
             movieItem=AddTray("一起看电影",delegate{SetWatchMovies(movieItem.Checked);});
             movieItem.CheckOnClick=true;
+            typingItem=AddTray("陪你打字",delegate{SetTypingCompanion(typingItem.Checked);});
+            typingItem.CheckOnClick=true;
             movieStatusItem=AddTray(MovieWebStatus(),delegate{});movieStatusItem.Enabled=false;
             AddTray("手动陪看／暂停",ToggleManualMovie);
             AddTray("便签",delegate{app.Open("notes");});
@@ -222,6 +226,11 @@ namespace DeskMate
             };
             music.Checked+=changeMusic;
             music.Unchecked+=changeMusic;
+            if(SupportsTyping){
+                var typing=AddOverlay(popup,"陪你打字","\uE765",null);
+                typing.IsCheckable=true;typing.IsChecked=app.Data.TypingCompanionEnabled;
+                typing.Click+=delegate{SetTypingCompanion(typing.IsChecked);};
+            }
             if(CanWatchMovie){
                 var movies=AddOverlay(popup,"一起看电影","\uE714",null);
                 movies.IsCheckable=true;movies.IsChecked=app.Data.WatchMoviesEnabled;
@@ -271,6 +280,7 @@ namespace DeskMate
             quietItem.Checked = app.Data.Quiet;
             topItem.Checked = app.Data.AlwaysOnTop;
             musicItem.Checked = app.Data.SingAlongEnabled;
+            typingItem.Checked=app.Data.TypingCompanionEnabled;typingItem.Visible=SupportsTyping;
             movieItem.Checked=app.Data.WatchMoviesEnabled;movieItem.Visible=CanWatchMovie;movieStatusItem.Visible=CanWatchMovie;movieStatusItem.Text=MovieWebStatus();
             outfitItem.Visible=app.CanWearOutfits(character);
             uniformItem.Visible=stageItem.Visible=character=="mutsumi";
@@ -347,6 +357,7 @@ namespace DeskMate
                 ReleaseCharacterActions(currentArtId);
                 ResetKuroneko();
                 if (currentArtId != null && currentArtId != "rem" && currentArtId != "kurisu") art.Remove(currentArtId);
+                ClearTypingPose();
                 character = wanted;
                 currentArtId=wantedArt;
                 sprite.SetCharacterAlphaHit(character=="kuroneko");
@@ -374,6 +385,7 @@ namespace DeskMate
                 fullscreenHidden = false;
                 if (!manuallyHidden) Show();
             }
+            SyncTypingInput(clock.ElapsedMilliseconds);
             UpdateMenu();
             PositionAttachments();
             RefreshKaraokeOverlay();
@@ -490,7 +502,7 @@ namespace DeskMate
                 lastDropAvailable=false;
                 EndVisit();
                 dragging=true;
-                InterruptMovieWalkForDrag(clock.ElapsedMilliseconds);
+                InterruptMovieWalkForDrag();
                 BeginDragMotion();
                 InterruptPerformance();
                 pendingClickAt=0;bubble.Visibility=Visibility.Collapsed;
@@ -519,6 +531,7 @@ namespace DeskMate
             if (moved)
             {
                 PerchBadge(false);
+                FinishMovieDrag(clock.ElapsedMilliseconds);
                 if(!TryPerchDrop(true))FinishDragMotion();
             }
             else if(!perchAligned && !special && !deskScenePress)pendingClickAt = clock.ElapsedMilliseconds + Forms.SystemInformation.DoubleClickTime;
@@ -595,10 +608,12 @@ namespace DeskMate
                 }
                 if (IsVisible && !pressing && !WalkingToMovie) ClampCurrent();
             }
-            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || WalkingToMovie || ShowingMovie || ShowingCatCameo || hideScene!=null ||
+            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || WalkingToMovie || ShowingMovie || ShowingCatCameo || typingShowing || hideScene!=null ||
                 (IsKuroneko && kuronekoClip!=null) || (ShowingSteveMining && focusCue.Pending) ? 34 : 80);
+            SyncTypingInput(now);
+            if(typingShowing && !CanRenderTyping(now))ClearTypingPose();
             RefreshKaraokeOverlay();
-            if(TickWatchMovie(now))return;
+            if(TickWatchMovie(now)){ClearTypingPose();return;}
             if (!IsVisible) { StopWindowHide(true);CancelCatCameo();ClearKuronekoMoment(); PresentFocusCompanion(now,false); EndDesktopScene(true); EndVisit(); ForgetPerformance();ambientAt=now+16000; nearbySince = 0; pendingClickAt = 0; return; }
             // The perch timer owns the sprite while seated. Ordinary idle and
             // transient prop animations must not fight over the same image.
@@ -631,6 +646,7 @@ namespace DeskMate
                 else if(AdvancePerformance(now))return;
             }
             if (PresentFocusCompanion(now,now>=effectUntil))return;
+            if(typingShowing && RenderTypingPose(now))return;
             if (visitor == null && !dragging && now >= effectUntil)
             {
                 if (row != Idle) SetEffect(Idle, 0);
@@ -917,6 +933,7 @@ namespace DeskMate
         {
             if (disposed) return;
             disposed = true;
+            SyncTypingInput(clock.ElapsedMilliseconds);
             CancelWatchMovie();
             StopWindowHide(false);
             StopPaperPlane();

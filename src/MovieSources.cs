@@ -77,10 +77,11 @@ namespace DeskMate {
    BrowserState=uia;
    // If the player doesn't expose its own bounds, stay OUTSIDE the verified
    // browser window; do not guess a video rectangle inside it.
-   VideoArea=uia==MovieSignal.Unknown?null:(reading.Area??reading.Window);
+   bool webPlayback=uia==MovieSignal.Playing||uia==MovieSignal.Paused||uia==MovieSignal.Seeking||uia==MovieSignal.Buffering;
+   VideoArea=webPlayback?(reading.Area??reading.Window):null;
    VideoRevision=reading.Stamp;
    var native=(MovieSignal)Volatile.Read(ref system);
-   if(uia==MovieSignal.Playing || uia==MovieSignal.Paused || uia==MovieSignal.Seeking || uia==MovieSignal.Ended)return uia;
+   if(webPlayback || uia==MovieSignal.Ended)return uia;
    return native;
   }
   static MovieSignal Read(GlobalSystemMediaTransportControlsSession s,bool videoOnly=true){

@@ -16,17 +16,21 @@ namespace DeskMate {
   MovieSignal movieLastSignal;
   bool movieManual,movieManualPaused,movieFaceAfterDrag;
   long movieWalkAt,movieWalkDuration,movieNoWalkUntil;
-  int movieWalkX,movieWalkY,movieFacing;
+  int movieWalkX,movieWalkY,movieFacing,movieRiseFacing;
+  readonly MovieTravelGate movieTravel=new MovieTravelGate();
   MoviePlacement movieDestination;
   readonly MovieFollow movieFollow=new MovieFollow();
   long movieRiseAt=-1;
   readonly Dictionary<BitmapSource,BitmapSource> movieFlips=new Dictionary<BitmapSource,BitmapSource>();
   [DllImport("user32.dll")] static extern IntPtr MonitorFromRect(ref NativeRect r,uint flags);
   bool WalkingToMovie {get{return movieDestination!=null;}}
-  void InterruptMovieWalkForDrag(long now){
+  void InterruptMovieWalkForDrag(){
    if(!WalkingToMovie && !ShowingMovie)return;
-   movieDestination=null;movieRiseAt=-1;movieNoWalkUntil=now+1400;movieFaceAfterDrag=ShowingMovie;
+   movieDestination=null;movieTravel.Reset();movieRiseAt=-1;movieFaceAfterDrag=true;
    movieFollow.Seed(movieSources==null?null:movieSources.VideoArea);
+  }
+  void FinishMovieDrag(long now){
+   if(movieFaceAfterDrag)movieNoWalkUntil=now+1400;
   }
   void StageMovieWalk(long now,bool allowTravel=true,bool rising=false){
    var video=movieSources==null?null:movieSources.VideoArea;
@@ -39,15 +43,18 @@ namespace DeskMate {
     var target=new NativeMonitor{Size=mine.Size};
     if(!GetWindowRect(handle,out own)||!GetMonitorInfo(MonitorFromWindow(handle,2),ref mine)||
       !GetMonitorInfo(MonitorFromRect(ref v,2),ref target))return;
+    int priorFacing=movieFacing;
     int center=(own.Left+own.Right)/2,screenCenter=(video.L+video.R)/2;
     if(Math.Abs(center-screenCenter)>12)movieFacing=center<screenCenter?1:-1;
     if(!allowTravel || now<movieNoWalkUntil)return;
-    var plan=MoviePlacement.Plan(video,MovieRect(own),MovieRect(target.Work),MovieRect(mine.Work));
+    var plan=MoviePlacement.Plan(video,MovieRect(own),MovieRect(target.Work),MovieRect(mine.Work),rising?priorFacing:0);
     if(plan==null)return;
     movieFacing=plan.Facing;movieWalkX=own.Left;movieWalkY=own.Top;
     double dx=plan.X-own.Left,dy=plan.Y-own.Top;
     double distance=Math.Sqrt(dx*dx+dy*dy);
     if(distance<18)return;
+    movieTravel.Reset();
+    movieRiseFacing=priorFacing;
     movieRiseAt=rising && movieArt!=null?now:-1;
     movieWalkAt=movieRiseAt>=0?now+410:now;movieWalkDuration=(long)Math.Max(280,Math.Min(4600,distance*1000/Math.Max(210,(own.Right-own.Left)*1.75)));
     movieDestination=plan;
@@ -58,7 +65,7 @@ namespace DeskMate {
    if(!WalkingToMovie)return false;
    if(movieRiseAt>=0 && now<movieWalkAt && movieArt!=null){
     int frame=(int)Math.Min(3,(now-movieRiseAt)/105);
-    ShowPose(MoviePose(18+frame));
+    ShowPose(MoviePose(18+frame,movieRiseFacing));
     return true;
    }
    movieRiseAt=-1;
@@ -81,16 +88,16 @@ namespace DeskMate {
    int step=(int)(Math.Max(0,elapsed)/95)%walk.Length;
    ShowPose(walk[step]);return true;
   }
-  BitmapSource MovieFacingFrame(BitmapSource f){
-   if(movieFacing==0 || (movieFacing<0)==MoviePlacement.DefaultFacesLeft(currentArtId))return f;
+  BitmapSource MovieFacingFrame(BitmapSource f,int facing){
+   if(facing==0 || (facing<0)==MoviePlacement.DefaultFacesLeft(currentArtId))return f;
    BitmapSource flip;
    if(!movieFlips.TryGetValue(f,out flip)){
     flip=new TransformedBitmap(f,new ScaleTransform(-1,1));flip.Freeze();movieFlips.Add(f,flip);
    }
    return flip;
   }
-  BitmapSource MoviePose(int pose){
-   int index=MovieBeat.ArtPose(currentArtId,pose);return MovieFacingFrame(movieArt[index/6][index%6]);
+  BitmapSource MoviePose(int pose,int facing){
+   int index=MovieBeat.ArtPose(currentArtId,pose);return MovieFacingFrame(movieArt[index/6][index%6],facing);
   }
   bool ShowingMovie {get{return movieBeat.Active;}}
   bool CanWatchMovie {get{return MovieBeat.Supports(currentArtId);}}
@@ -117,7 +124,7 @@ namespace DeskMate {
    CancelWatchMovie();movieManual=true;
   }
   void CancelWatchMovie(){
-   bool showing=ShowingMovie;movieBeat.Cancel();movieArt=null;movieDestination=null;movieRiseAt=-1;movieFollow.Reset();movieFacing=0;movieFaceAfterDrag=false;movieFlips.Clear();
+   bool showing=ShowingMovie;movieBeat.Cancel();movieArt=null;movieDestination=null;movieTravel.Reset();movieRiseAt=-1;movieFollow.Reset();movieFacing=0;movieFaceAfterDrag=false;movieFlips.Clear();
    movieManual=movieManualPaused=false;movieEvidence=movieLastKnown=-1;movieLastSignal=MovieSignal.Unknown;
    if(showing && !disposed)RefreshBagAttachment();
   }
@@ -136,7 +143,8 @@ namespace DeskMate {
    }
    // The drag renderer and its landing bridge temporarily own the sprite.
    if(pressing || dragging)return false;
-   if(IsVisible && ShowingMovie && bridgeKind=="stopstep" && AdvanceBridge(now))return true;
+   if(IsVisible && movieFaceAfterDrag && bridgeKind=="stopstep" && AdvanceBridge(now))return true;
+   if(movieFaceAfterDrag){movieFaceAfterDrag=false;StageMovieWalk(now,false);}
    if((ShowingMovie||WalkingToMovie) && !movieManual && !movieFaceAfterDrag && !ToolOpen() &&
       signal==MovieSignal.Playing && now>=movieNoWalkUntil && movieSources!=null &&
       movieFollow.Moved(movieSources.VideoArea,now,movieSources.VideoRevision)){
@@ -145,9 +153,15 @@ namespace DeskMate {
     StageMovieWalk(now,true,beenSeated);
     if(WalkingToMovie){movieBeat.Cancel();movieEvidence=now-1700;}
    }
-   if(WalkingToMovie && (signal!=MovieSignal.Playing || !IsVisible || ToolOpen())){
-    movieDestination=null;movieRiseAt=-1;movieEvidence=-1;movieNoWalkUntil=now+2200;
-    DrawFrame(Idle,0);return false;
+   if(WalkingToMovie){
+    long shift;
+    var travel=movieTravel.Update(signal,now,out shift);
+    if(travel==MovieTravelGate.Decision.Stop || !IsVisible || ToolOpen()){
+     movieDestination=null;movieTravel.Reset();movieRiseAt=-1;movieEvidence=-1;movieNoWalkUntil=now+2200;
+     DrawFrame(Idle,0);return false;
+    }
+    if(travel==MovieTravelGate.Decision.Hold)return true;
+    movieWalkAt+=shift;if(movieRiseAt>=0)movieRiseAt+=shift;
    }
    bool arrived=WalkingToMovie;
    if(arrived && AdvanceMovieWalk(now))return true;
@@ -173,12 +187,11 @@ namespace DeskMate {
    }
    if(!IsVisible || pressing || dragging)return false;
    if(ToolOpen())return true;
-   if(movieFaceAfterDrag){movieFaceAfterDrag=false;movieFollow.Seed(movieSources==null?null:movieSources.VideoArea);StageMovieWalk(now,false);}
    if(!movieManual && (signal==MovieSignal.Unknown || signal==MovieSignal.Missing) &&
       (movieLastKnown<0 || now-movieLastKnown>5200))signal=MovieSignal.Lost;
    int pose=movieBeat.Step(now,signal);
    if(pose<0){CancelWatchMovie();movieCooldown=now+3300;DrawFrame(Idle,0);ambientAt=NextAmbient();return false;}
-   var frame=MoviePose(pose);
+   var frame=MoviePose(pose,movieFacing);
    if(MovieBeat.NeedsPose(sprite.Source,frame))ShowPose(frame);
    return true;
   }
