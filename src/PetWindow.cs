@@ -146,6 +146,7 @@ namespace DeskMate
             typingItem.CheckOnClick=true;
             movieStatusItem=AddTray(MovieWebStatus(),delegate{});movieStatusItem.Enabled=false;
             AddTray("手动陪看／暂停",ToggleManualMovie);
+            AddBedtimeTray();
             AddTray("便签",delegate{app.Open("notes");});
             AddTray("礼物",delegate{app.Open("gift");});
             paperPlaneItem=AddTray("纸飞机",QueuePaperPlane);
@@ -241,6 +242,7 @@ namespace DeskMate
                 if(ShowingMovie || movieManual)AddOverlay(popup,"结束本次陪看","\uE711",delegate{
                     CancelWatchMovie();movieCooldown=clock.ElapsedMilliseconds+10000;DrawFrame(Idle,0);});
             }
+            AddBedtimeMenu(popup);
             AddOverlay(popup,"便签","\uE70B",delegate{app.Open("notes");});
             AddOverlay(popup,"礼物","\uE7B8",delegate{app.Open("gift");});
             if(SupportsPaperPlane && perchTarget==IntPtr.Zero)AddOverlay(popup,"纸飞机","\uE709",QueuePaperPlane);
@@ -276,6 +278,7 @@ namespace DeskMate
         }
         private void UpdateMenu()
         {
+            UpdateBedtimeTray();
             visibilityItem.Text = manuallyHidden || fullscreenHidden ? "显示桌宠" : "收起桌宠";
             quietItem.Checked = app.Data.Quiet;
             topItem.Checked = app.Data.AlwaysOnTop;
@@ -299,6 +302,7 @@ namespace DeskMate
             if (manuallyHidden || fullscreenHidden) { Reveal(); return; }
             StopWindowHide(true);
             manuallyHidden = true;
+            StopBedtime(false);
             EndDesktopScene(true);
             pendingClickAt = 0;
             EndVisit();
@@ -323,6 +327,7 @@ namespace DeskMate
             newScale = Math.Max(.6, Math.Min(2.0, newScale));
             if (scale != newScale)
             {
+                StopBedtime(false);
                 StopWindowHide(true);
                 StopPaperPlane();
                 EndVisit();
@@ -342,6 +347,7 @@ namespace DeskMate
             if(visitor!=null && visitor.GuestArtId!=app.CharacterArtId(visitor.Guest))EndVisit();
             if (character != wanted || currentArtId != wantedArt)
             {
+                StopBedtime(false);
                 CancelWatchMovie();
                 StopWindowHide(true);
                 PlanHide(clock.ElapsedMilliseconds,true);
@@ -551,6 +557,7 @@ namespace DeskMate
 
         public void React(string action, string text)
         {
+            if(InBedtime){bedsideTime.RequestWake(clock.ElapsedMilliseconds);return;}
             if(perchAligned)return;
             string part=action=="tea"?"tea":action=="game"?"game":action=="focus"||action=="study"||action=="work"?"focus":
                 action=="rest"?"rest":null;
@@ -604,12 +611,19 @@ namespace DeskMate
                 if (hide != fullscreenHidden)
                 {
                     fullscreenHidden = hide;
-                    if (!manuallyHidden) { if (hide) { EndDesktopScene(true); EndVisit(); Hide(); } else if(!perchCovered)Show(); }
+                    if (!manuallyHidden) { if (hide) { StopBedtime(false); EndDesktopScene(true); EndVisit(); Hide(); } else if(!perchCovered)Show(); }
                 }
                 if (IsVisible && !pressing && !WalkingToMovie) ClampCurrent();
             }
-            timer.Interval = TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || WalkingToMovie || ShowingMovie || ShowingCatCameo || typingShowing || hideScene!=null ||
-                (IsKuroneko && kuronekoClip!=null) || (ShowingSteveMining && focusCue.Pending) ? 34 : 80);
+            if(TickBedtime(now)) {
+                var step=TimeSpan.FromMilliseconds(BedtimeHasMotion?17:80);
+                if(timer.Interval!=step)timer.Interval=step;
+                return;
+            }
+            var ordinary=TimeSpan.FromMilliseconds(!IsVisible ? 700 : visitor != null || ShowingDesktopScene || WalkingToMovie || ShowingMovie ||
+                ShowingCatCameo || typingShowing || hideScene!=null || (IsKuroneko && kuronekoClip!=null) ||
+                (ShowingSteveMining && focusCue.Pending) ? 34 : 80);
+            if(timer.Interval!=ordinary)timer.Interval=ordinary;
             SyncTypingInput(now);
             if(typingShowing && !CanRenderTyping(now))ClearTypingPose();
             RefreshKaraokeOverlay();
@@ -933,6 +947,7 @@ namespace DeskMate
         {
             if (disposed) return;
             disposed = true;
+            StopBedtime(false);
             SyncTypingInput(clock.ElapsedMilliseconds);
             CancelWatchMovie();
             StopWindowHide(false);

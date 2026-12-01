@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -13,12 +13,12 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("窗边手记")]
 [assembly: AssemblyProduct("窗边手记 · Desk Atelier")]
 [assembly: AssemblyDescription("离线 Windows 桌面伙伴")]
-[assembly: AssemblyVersion("1.13.0.0")]
-[assembly: AssemblyFileVersion("1.13.0.0")]
+[assembly: AssemblyVersion("1.14.0.0")]
+[assembly: AssemblyFileVersion("1.14.0.0")]
 #if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.13.0-preview")]
+[assembly: AssemblyInformationalVersion("1.14.0-bedtime-test")]
 #else
-[assembly: AssemblyInformationalVersion("1.13.0")]
+[assembly: AssemblyInformationalVersion("1.14.0")]
 #endif
 
 namespace DeskMate
@@ -43,7 +43,7 @@ namespace DeskMate
             try
             {
 #if DESKATELIER_PREVIEW
-                string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskAtelier-Preview-1.13");
+                string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskAtelier-SleepPreview-1.14");
                 Environment.SetEnvironmentVariable("DESKATELIER_DATA",data);
 #else
                 string data=Environment.GetEnvironmentVariable("DESKATELIER_DATA");
@@ -120,6 +120,11 @@ namespace DeskMate
             assetFolder = Path.Combine(folder,"art",typeof(Studio).Module.ModuleVersionId.ToString("N"));
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             Data = Store.Load();
+#if DESKATELIER_PREVIEW
+            if(!File.Exists(Path.Combine(folder,"state.xml")) && !File.Exists(Path.Combine(folder,"state.bak.xml"))) {
+                Data.Character="kuroneko"; Data.PetWelcomeSeen=true;
+            }
+#endif
             if (Data.Journal == null) Data.Journal = new List<MemoryLine>();
             Data.Journal.RemoveAll(x => x == null || x.Time <= 0 || x.Time > DateTime.MaxValue.Ticks || String.IsNullOrWhiteSpace(x.Text));
             SessionEnding += delegate { Quit(); };

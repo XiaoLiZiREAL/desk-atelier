@@ -57,7 +57,7 @@ namespace DeskMate
         }
         bool CanRenderTyping(long now)
         {
-            return WantsTypingInput && !CompanionOccupied() && !perchAligned && perchTarget==IntPtr.Zero &&
+            return WantsTypingInput && !InBedtime && !CompanionOccupied() && !perchAligned && perchTarget==IntPtr.Zero &&
                 !PaperPlaneActive && !ShowingMovie && !WalkingToMovie && !movieManual && !app.FocusActive &&
                 !ShowingCatCameo && !ShowingDesktopScene && hideScene==null && kuronekoClip==null &&
                 !kuronekoClicks.HasPending && activePoses==null && bridgeKind==null && now>=effectUntil;
