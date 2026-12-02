@@ -179,6 +179,11 @@ namespace DeskMate
                 carriedPose=novel[2];
                 BeginBridge("holdbook",novel,0,2);
             }
+            else if(character=="chitoge" && ActionFrames(character,"carry")!=null)
+            {
+                var own=ActionFrames(character,"carry");
+                carriedPose=own[2];BeginBridge("chitoge-lift",own,0,2);
+            }
             else if(cup!=null)
             {
                 carriedPose=cup[2];
@@ -201,6 +206,7 @@ namespace DeskMate
             bool carried=carriedPose!=null;
             carriedPose=null;ClearBridge();
             ClampCurrent();RememberPosition();
+            if(carried && character=="chitoge" && BeginBridge("chitoge-land",ActionFrames(character,"carry"),3,5)) {row=Idle;effectUntil=0;return;}
             if(!carried && BeginBridge("stopstep",StepFrames(dragDirection),4,5))
             {
                 row=Idle;effectUntil=0;return;

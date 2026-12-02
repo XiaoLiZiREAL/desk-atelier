@@ -16,7 +16,11 @@ using System.Windows.Threading;
 [assembly: AssemblyVersion("1.14.0.0")]
 [assembly: AssemblyFileVersion("1.14.0.0")]
 #if DESKATELIER_PREVIEW
+#if CHITOGE_PREVIEW
+[assembly: AssemblyInformationalVersion("1.15.0-preview.1")]
+#else
 [assembly: AssemblyInformationalVersion("1.14.0-bedtime-test")]
+#endif
 #else
 [assembly: AssemblyInformationalVersion("1.14.0")]
 #endif
@@ -43,7 +47,12 @@ namespace DeskMate
             try
             {
 #if DESKATELIER_PREVIEW
+#if CHITOGE_PREVIEW
+                string data=Environment.GetEnvironmentVariable("DESKATELIER_DATA");
+                if(String.IsNullOrWhiteSpace(data))data=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Chitoge-Preview-Data");
+#else
                 string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskAtelier-SleepPreview-1.14");
+#endif
                 Environment.SetEnvironmentVariable("DESKATELIER_DATA",data);
 #else
                 string data=Environment.GetEnvironmentVariable("DESKATELIER_DATA");
@@ -99,6 +108,7 @@ namespace DeskMate
                     case "hitori": return "后藤独";
                     case "mutsumi": return "若叶睦";
                     case "kuroneko": return "黑猫";
+                    case "chitoge": return "桐崎千棘";
                     default: return CustomName(Data.Character) ?? "伙伴";
                 }
             }
@@ -122,7 +132,11 @@ namespace DeskMate
             Data = Store.Load();
 #if DESKATELIER_PREVIEW
             if(!File.Exists(Path.Combine(folder,"state.xml")) && !File.Exists(Path.Combine(folder,"state.bak.xml"))) {
+#if CHITOGE_PREVIEW
+                Data.Character="chitoge"; Data.PetWelcomeSeen=true;
+#else
                 Data.Character="kuroneko"; Data.PetWelcomeSeen=true;
+#endif
             }
 #endif
             if (Data.Journal == null) Data.Journal = new List<MemoryLine>();
@@ -132,16 +146,26 @@ namespace DeskMate
         public string Asset(string filename) { return LookupCustomAsset(filename) ?? Path.Combine(assetFolder,filename); }
         public string CharacterArtId(string role)
         {
+            if(role==ChitogeWardrobe.Role)return ChitogeWardrobe.ArtId(role,Data.ChitogeOutfit,Data.ChitogeBeachJacket,HasChitogeBeachOutfit || HasChitogeBeachPreview);
             if(role=="mutsumi" && Data.MutsumiOutfit=="stage")return "mutsumi-stage";
             return KuronekoWardrobe.ArtId(role,Data.KuronekoOutfit,HasKuronekoHomeOutfit);
         }
         internal bool HasKuronekoHomeOutfit { get { return File.Exists(Asset("kuroneko-home.png")) &&
             File.Exists(Asset("kuroneko-home-still.png")); } }
-        internal bool CanWearOutfits(string role){return role=="mutsumi" || (role=="kuroneko" && HasKuronekoHomeOutfit);}
-        internal string WornOutfit(string role){return role=="kuroneko"?Data.KuronekoOutfit:Data.MutsumiOutfit;}
+        internal static readonly bool HasChitogeBeachOutfit=ChitogeWardrobe.Complete(typeof(Studio).Assembly.GetManifestResourceNames());
+        internal static readonly bool HasChitogeBeachPreview=Array.IndexOf(typeof(Studio).Assembly.GetManifestResourceNames(),"art.chitoge-beach-jacket-off.png")>=0 &&
+            Array.IndexOf(typeof(Studio).Assembly.GetManifestResourceNames(),"art.chitoge-beach-jacket-on.png")>=0;
+        internal bool CanWearOutfits(string role){return (role==ChitogeWardrobe.Role && (HasChitogeBeachOutfit || HasChitogeBeachPreview)) || role=="mutsumi" || (role=="kuroneko" && HasKuronekoHomeOutfit);}
+        internal string WornOutfit(string role){return role==ChitogeWardrobe.Role?Data.ChitogeOutfit:role=="kuroneko"?Data.KuronekoOutfit:Data.MutsumiOutfit;}
         internal void WearOutfit(string role,string outfit)
         {
             if(role!=Data.Character)return;
+            if(role==ChitogeWardrobe.Role) {
+                if(!(HasChitogeBeachOutfit || HasChitogeBeachPreview) || (outfit!=ChitogeWardrobe.Uniform && outfit!=ChitogeWardrobe.Beach) || Data.ChitogeOutfit==outfit)return;
+                Data.ChitogeOutfit=outfit;Save();Pet.Sync();
+                if(Desk!=null && Desk.IsVisible && (Desk.CurrentTool=="settings" || Desk.CurrentTool=="room" || Desk.CurrentTool=="gift"))Desk.RefreshPage();
+                return;
+            }
             if(role=="mutsumi"){WearMutsumiOutfit(outfit);return;}
             if(!KuronekoWardrobe.CanChange(role,outfit,Data.KuronekoOutfit,HasKuronekoHomeOutfit))return;
             Data.KuronekoOutfit=outfit;

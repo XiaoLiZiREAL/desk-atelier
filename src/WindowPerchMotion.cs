@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace DeskMate
 {
@@ -7,17 +7,17 @@ namespace DeskMate
     internal static class WindowPerchMotion
     {
         internal const double EdgeY=132.0/208.0;
-        static readonly string[] Roles={"hitori","rem","kurisu","mutsumi","mutsumi-stage","steve","kuroneko"};
+        static readonly string[] Roles={"hitori","rem","kurisu","mutsumi","mutsumi-stage","steve","kuroneko","chitoge"};
         static readonly int[][] EdgeMs={
             new[]{600,570,260,330,480,1130},new[]{540,550,640,360,590,710},new[]{490,380,820,380,440,620},
             new[]{400,350,420,360,510,780},new[]{600,390,630,480,360,610},
-            new[]{160,105,95,95,87,200,95,95,95,150,110,100,180,100,110,160},new[]{360,430,620,440,530,750}};
+            new[]{160,105,95,95,87,200,95,95,95,150,110,100,180,100,110,160},new[]{360,430,620,440,530,750},new[]{280,260,470,500,610,770}};
         // A different pace for each story: legible entrance, a held payoff, and
         // a readable exit. Keep the original source cels sharp instead of blending.
         static readonly int[][] SceneMs={
             new[]{760,620,590,1520,760,1050},new[]{800,650,850,1400,820,780},new[]{750,680,650,1470,830,820},
             new[]{810,770,1240,960,730,690},new[]{760,750,690,1380,860,860},new int[0],
-            new[]{680,520,680,420,580,3400,510,480,360,310,420,540}};
+            new[]{680,520,680,420,580,3400,510,480,360,310,420,540},new[]{290,320,460,1900,420,370}};
         internal static int PoseCount(string art,PerchMode mode)
         {
             if(!Supports(art) || (art==KuronekoWardrobe.HomeArt && mode==PerchMode.Scene))return 0;
@@ -31,7 +31,7 @@ namespace DeskMate
         }
         internal static int FrameAt(long milliseconds,string art,PerchMode mode)
         {
-            int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt && mode==PerchMode.Edge?"kuroneko":art);
+            int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt && mode==PerchMode.Edge?"kuroneko":ChitogeWardrobe.RoleOf(art));
             if(index<0)return 0;
             long now=Math.Max(0,milliseconds);
             if(mode==PerchMode.Scene && index==5)return (int)((now/60)%85);
@@ -40,13 +40,13 @@ namespace DeskMate
         }
         internal static int ActivityDuration(string art)
         {
-            int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt?"kuroneko":art);
+            int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt?"kuroneko":ChitogeWardrobe.RoleOf(art));
             return index<0?0:Total(EdgeMs[index]);
         }
 
         internal static int SceneDuration(string art)
         {
-            int index=Array.IndexOf(Roles,art);
+            int index=Array.IndexOf(Roles,ChitogeWardrobe.RoleOf(art));
             return index<0?0:index==5?85*60:Total(SceneMs[index]);
         }
 
@@ -69,7 +69,7 @@ namespace DeskMate
 
         internal static bool Supports(string art)
         {
-            return art=="hitori" || art=="rem" || art=="kurisu" || art=="mutsumi" || art=="mutsumi-stage" || art=="steve" || art=="kuroneko" || art==KuronekoWardrobe.HomeArt;
+            return art=="hitori" || art=="rem" || art=="kurisu" || art=="mutsumi" || art=="mutsumi-stage" || art=="steve" || art=="kuroneko" || ChitogeWardrobe.RoleOf(art)=="chitoge" || art==KuronekoWardrobe.HomeArt;
         }
         static int Total(int[] durations)
         {
@@ -144,6 +144,10 @@ namespace DeskMate
             {265,295,275,3300,4700,3250,275,250,255},  // lingers in the elbow lean
             {300,355,410,3900,4450,2800,370,285,275},  // drops shoulder gently, rests with cheek on her sleeve
             {280,330,310,2700,6100,2450,300,245,225}};
+        static readonly int[] ChitogeSide={0,1,2,3,4,5,6,7,6,7,8,9,10,11};
+        static readonly int[] ChitogeSideMs={230,260,235,430,950,3400,570,1040,300,350,370,295,235,290};
+        static readonly int[] ChitogeProne={12,13,14,15,16,15,17,15,16,15,17,18,19,13,12};
+        static readonly int[] ChitogeProneMs={220,220,280,850,320,480,330,540,320,500,330,1000,270,240,280};
         internal static int SideDuration(int frame,int mood)
         {
             return mood<0?SideMs[frame]:SideCadence[mood,frame];
@@ -291,6 +295,12 @@ namespace DeskMate
                     if(pause.Lounge)return pause;
                     eventKind=-1;next=now+3500;
                     return new SeatPose(false,0);
+                }
+                if(ChitogeWardrobe.RoleOf(role)=="chitoge"){
+                    int[] seq=eventKind==7?ChitogeProne:ChitogeSide;
+                    int[] ms=eventKind==7?ChitogeProneMs:ChitogeSideMs;
+                    for(int i=0;i<seq.Length;i++){if(t<ms[i])return new SeatPose(false,seq[i],true);t-=ms[i];}
+                    eventKind=-1;next=now+3500;return new SeatPose(false,0);
                 }
                 bool stageProne=eventKind==7 && mood==4;
                 int[] cels=eventKind==6?SideCels:stageProne?StageProneCels:ProneCels;

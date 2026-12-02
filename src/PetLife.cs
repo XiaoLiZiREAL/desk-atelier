@@ -15,6 +15,7 @@ namespace DeskMate
         public string ActivityPace = "normal";
         public bool PetWelcomeSeen;
         public int MaidRoutine, LabRoutine, MinerRoutine, GuitarRoutine, MutsumiRoutine, MutsumiStageRoutine, GuestRoutine;
+        public int ChitogeRoutine;
     }
 
     // Hand-authored pose order and holds. Feet and contact points live in the drawings.
@@ -43,6 +44,8 @@ namespace DeskMate
             {"game",new ActionScore(new[]{0,1,2,3,4,5},new[]{570,660,670,600,940,730})},
             {"mine",new ActionScore(new[]{0,1,2,1,3,1,3,4,5},new[]{650,460,200,360,230,430,270,750,730})},
             {"focus",new ActionScore(new[]{0,1,2,3,2,3,4,2,3,4,5},new[]{640,550,600,1400,770,1350,980,630,1270,820,650})},
+            {"chitogetap",new ActionScore(170,215,390,570,470,270)},
+            {"chitogekey",new ActionScore(365,460,610,430,740,390)},
             {"rest",new ActionScore(new[]{0,1,2,3,2,3,4,5},new[]{590,420,900,2400,820,1800,440,670})},
             {"song",new ActionScore(new[]{0,1,2,3,1,4,2,5},new[]{160,230,210,290,160,260,280,260})},
             {"pick",new ActionScore(620,260,750,400,930,670)},
@@ -125,6 +128,7 @@ namespace DeskMate
                                           "listenbeat","stageribbon","tune","rest","leafcheck","quietrest","hatbow","visit",
                                           "stringwipe","stageribbon","game","curtaincall"};
         static readonly string[] kuronekoDay={"focus","tea","rest","game","focus","visit","rest","tea","game","focus"};
+        static readonly string[] chitogeDay={"chitogekey","focus","rest","visit","tea","game","chitogekey","focus"};
         static readonly string[] guestDay={"tea","game","focus","rest","visit","tea","focus","game","rest"};
         static readonly string[] guestMinerDay={"mine","game","tea","focus","rest","mine","visit","tea","game"};
         static readonly TimeSpan MaxInterruption=TimeSpan.FromMinutes(12);
@@ -358,6 +362,7 @@ namespace DeskMate
                     case "rem": return app.Data.MaidRoutine;
                     case "kurisu": return app.Data.LabRoutine;
                     case "steve": return app.Data.MinerRoutine;
+                    case "chitoge": return app.Data.ChitogeRoutine;
                     case "hitori": return app.Data.GuitarRoutine;
                     case "kuroneko": return IsKuronekoHome?app.Data.KuronekoHomeRoutine:app.Data.KuronekoRoutine;
                     case "mutsumi": return currentArtId=="mutsumi-stage"?app.Data.MutsumiStageRoutine:app.Data.MutsumiRoutine;
@@ -369,6 +374,7 @@ namespace DeskMate
                     case "rem": app.Data.MaidRoutine=value;break;
                     case "kurisu": app.Data.LabRoutine=value;break;
                     case "steve": app.Data.MinerRoutine=value;break;
+                    case "chitoge": app.Data.ChitogeRoutine=value;break;
                     case "hitori": app.Data.GuitarRoutine=value;break;
                     case "kuroneko": if(IsKuronekoHome)app.Data.KuronekoHomeRoutine=value;else app.Data.KuronekoRoutine=value;break;
                     case "mutsumi":
@@ -486,6 +492,7 @@ namespace DeskMate
                 case "kurisu":return labDay;
                 case "steve":return minerDay;
                 case "rem":return maidDay;
+                case "chitoge":return chitogeDay;
                 case "kuroneko":return IsKuronekoHome?KuronekoWardrobe.HomeDay:kuronekoDay;
             }
             if(UsesStageActions)return stageDay;

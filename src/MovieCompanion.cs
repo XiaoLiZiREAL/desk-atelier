@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Media.Imaging;
 using System.Windows.Media;
@@ -100,7 +100,7 @@ namespace DeskMate {
    int index=MovieBeat.ArtPose(currentArtId,pose);return MovieFacingFrame(movieArt[index/6][index%6],facing);
   }
   bool ShowingMovie {get{return movieBeat.Active;}}
-  bool CanWatchMovie {get{return MovieBeat.Supports(currentArtId);}}
+  bool CanWatchMovie {get{return !StaticBeach && MovieBeat.Supports(currentArtId);}}
   void SetWatchMovies(bool enabled){
    if(app.Data.WatchMoviesEnabled==enabled)return;
    app.Data.WatchMoviesEnabled=enabled;app.Save();

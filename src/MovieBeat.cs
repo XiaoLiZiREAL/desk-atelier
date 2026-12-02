@@ -1,16 +1,16 @@
-using System;
+﻿using System;
 namespace DeskMate {
  internal enum MovieSignal {Unknown,Missing,Playing,Paused,Buffering,Seeking,Ended,Lost}
  internal sealed class MovieBeat {
   static readonly int[] StartFrames={220,225,240,240,285,430},EndFrames={260,280,270,240,270,440},Snack={270,315,280,360};
-  static readonly string[] Cast={"kuroneko-home","kuroneko","rem","kurisu","hitori","mutsumi","mutsumi-stage","steve"};
-  static readonly int[] Dwell={850,1110,720,760,1240,980,900,605},Idle={5800,8500,7700,6400,9000,9800,8100,6500};
+  static readonly string[] Cast={"kuroneko-home","kuroneko","rem","kurisu","hitori","mutsumi","mutsumi-stage","steve","chitoge"};
+  static readonly int[] Dwell={850,1110,720,760,1240,980,900,605,770},Idle={5800,8500,7700,6400,9000,9800,8100,6500,7100};
   long began,previous,look,resume,exit,nextIdle,small;
   int n,dwell,idle;bool settled,paused;
   internal bool Active{get;private set;}
-  internal static bool Supports(string art){return Array.IndexOf(Cast,art)>=0;}
+  internal static bool Supports(string art){return Array.IndexOf(Cast,ChitogeWardrobe.RoleOf(art))>=0;}
   internal void Start(long time,string art) {
-   int i=Math.Max(0,Array.IndexOf(Cast,art));dwell=Dwell[i];idle=Idle[i];
+   int i=Math.Max(0,Array.IndexOf(Cast,ChitogeWardrobe.RoleOf(art)));dwell=Dwell[i];idle=Idle[i];
    began=previous=time;look=resume=exit=small=-1;nextIdle=0;n=0;settled=paused=false;Active=true;
   }
   internal void Cancel(){Active=false;}

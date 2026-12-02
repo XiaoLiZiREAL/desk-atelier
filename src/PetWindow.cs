@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -33,7 +33,7 @@ namespace DeskMate
         private Drawing.Icon trayIcon;
         private IntPtr handle;
         private Forms.ToolStripMenuItem visibilityItem, quietItem, topItem, musicItem;
-        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem, gothicItem, homeItem, paperPlaneItem;
+        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem, gothicItem, homeItem, chitogeUniformItem, chitogeBeachItem, paperPlaneItem;
         const string UniformLabel="月之森制服", StageLabel="红贝雷帽演出服", GothicLabel="哥特服", HomeLabel="居家运动服";
         private bool manuallyHidden, fullscreenHidden, pressing, dragging, disposed;
         private NativePoint pressPoint, pressWindow;
@@ -145,7 +145,6 @@ namespace DeskMate
             typingItem=AddTray("陪你打字",delegate{SetTypingCompanion(typingItem.Checked);});
             typingItem.CheckOnClick=true;
             movieStatusItem=AddTray(MovieWebStatus(),delegate{});movieStatusItem.Enabled=false;
-            AddTray("手动陪看／暂停",ToggleManualMovie);
             AddBedtimeTray();
             AddTray("便签",delegate{app.Open("notes");});
             AddTray("礼物",delegate{app.Open("gift");});
@@ -157,6 +156,9 @@ namespace DeskMate
             gothicItem=new Forms.ToolStripMenuItem(GothicLabel,null,delegate{app.WearOutfit("kuroneko","gothic");});
             homeItem=new Forms.ToolStripMenuItem(HomeLabel,null,delegate{app.WearOutfit("kuroneko","home");});
             outfitItem.DropDownItems.Add(gothicItem);outfitItem.DropDownItems.Add(homeItem);
+            chitogeUniformItem=new Forms.ToolStripMenuItem(ChitogeWardrobe.UniformLabel,null,delegate{app.WearOutfit(ChitogeWardrobe.Role,ChitogeWardrobe.Uniform);});
+            chitogeBeachItem=new Forms.ToolStripMenuItem(ChitogeWardrobe.BeachLabel,null,delegate{app.WearOutfit(ChitogeWardrobe.Role,ChitogeWardrobe.Beach);});
+            outfitItem.DropDownItems.Add(chitogeUniformItem);outfitItem.DropDownItems.Add(chitogeBeachItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             AddTray("伙伴设置",delegate{app.Open("settings");});
             var display=new Forms.ToolStripMenuItem("桌面");menu.Items.Add(display);
@@ -211,6 +213,9 @@ namespace DeskMate
                 if(character=="kuroneko"){
                     AddOutfitChoice(popup,"gothic",GothicLabel);
                     AddOutfitChoice(popup,"home",HomeLabel);
+                }else if(character==ChitogeWardrobe.Role){
+                    AddOutfitChoice(popup,ChitogeWardrobe.Uniform,ChitogeWardrobe.UniformLabel);
+                    AddOutfitChoice(popup,ChitogeWardrobe.Beach,ChitogeWardrobe.BeachLabel);
                 }else{
                     AddOutfitChoice(popup,"uniform",UniformLabel);
                     AddOutfitChoice(popup,"stage",StageLabel);
@@ -238,8 +243,7 @@ namespace DeskMate
                 RoutedEventHandler changed=delegate{SetWatchMovies(movies.IsChecked);movieItem.Checked=movies.IsChecked;};
                 movies.Checked+=changed;movies.Unchecked+=changed;
                 var movieStatus=AddOverlay(popup,MovieWebStatus(),"\uE946",null);movieStatus.IsEnabled=false;
-                AddOverlay(popup,"手动陪看／暂停","\uE768",ToggleManualMovie);
-                if(ShowingMovie || movieManual)AddOverlay(popup,"结束本次陪看","\uE711",delegate{
+                if(ShowingMovie)AddOverlay(popup,"结束本次陪看","\uE711",delegate{
                     CancelWatchMovie();movieCooldown=clock.ElapsedMilliseconds+10000;DrawFrame(Idle,0);});
             }
             AddBedtimeMenu(popup);
@@ -287,6 +291,9 @@ namespace DeskMate
             movieItem.Checked=app.Data.WatchMoviesEnabled;movieItem.Visible=CanWatchMovie;movieStatusItem.Visible=CanWatchMovie;movieStatusItem.Text=MovieWebStatus();
             outfitItem.Visible=app.CanWearOutfits(character);
             uniformItem.Visible=stageItem.Visible=character=="mutsumi";
+            chitogeUniformItem.Visible=chitogeBeachItem.Visible=character==ChitogeWardrobe.Role && app.CanWearOutfits(character);
+            chitogeBeachItem.Checked=app.WornOutfit(character)==ChitogeWardrobe.Beach;
+            chitogeUniformItem.Checked=!chitogeBeachItem.Checked;
             gothicItem.Visible=homeItem.Visible=character=="kuroneko" && app.HasKuronekoHomeOutfit;
             gothicItem.Checked=app.Data.KuronekoOutfit!="home";homeItem.Checked=!gothicItem.Checked;
             paperPlaneItem.Visible=SupportsPaperPlane && perchTarget==IntPtr.Zero;
@@ -364,6 +371,7 @@ namespace DeskMate
                 ResetKuroneko();
                 if (currentArtId != null && currentArtId != "rem" && currentArtId != "kurisu") art.Remove(currentArtId);
                 ClearTypingPose();
+                beachChangeAt=-1;beachPressed=false;
                 character = wanted;
                 currentArtId=wantedArt;
                 sprite.SetCharacterAlphaHit(character=="kuroneko");
@@ -404,6 +412,8 @@ namespace DeskMate
             key=app.CharacterArtId(key);
             BitmapSource[][] result;
             if (art.TryGetValue(key, out result)) return result;
+            if(Studio.HasChitogeBeachPreview && !Studio.HasChitogeBeachOutfit && ChitogeWardrobe.IsBeach(key))
+                return art[key]=BeachStill(key);
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
@@ -486,6 +496,7 @@ namespace DeskMate
             pressWindow.Y = r.Top;
             dragging = false;
             pressing = sprite.CaptureMouse();
+            beachPressed=pressing && BeachPreviewHit(e);
             if(IsKuroneko){if(pressing)kuronekoClicks.Begin(part);else kuronekoClicks.Cancel();}
         }
 
@@ -528,6 +539,14 @@ namespace DeskMate
             kuronekoOwnRelease=true;
             try{sprite.ReleaseMouseCapture();}finally{kuronekoOwnRelease=false;}
             bool special=false;
+            if(StaticBeach){
+                if(moved){PerchBadge(false);carriedPose=null;}
+                else if(beachPressed && BeachPreviewHit(e)){
+                    beachWasWearing=app.Data.ChitogeBeachJacket;
+                    beachChangeAt=clock.ElapsedMilliseconds;
+                }
+                beachPressed=false;pendingClickAt=0;e.Handled=true;return;
+            }
             if(IsKuroneko && !moved)
             {
                 special=kuronekoClicks.End(FindKuronekoHit(e.GetPosition(sprite)),clock.ElapsedMilliseconds,Forms.SystemInformation.DoubleClickTime,
@@ -615,6 +634,7 @@ namespace DeskMate
                 }
                 if (IsVisible && !pressing && !WalkingToMovie) ClampCurrent();
             }
+            if(StaticBeach){TickBeachPreview(now);return;}
             if(TickBedtime(now)) {
                 var step=TimeSpan.FromMilliseconds(BedtimeHasMotion?17:80);
                 if(timer.Interval!=step)timer.Interval=step;
@@ -645,6 +665,7 @@ namespace DeskMate
             {
                 pendingClickAt = 0;
                 app.Interact("pet");
+                if(character=="chitoge" && !app.Data.Quiet && visitor==null && !app.FocusActive && !MusicPlaying)BeginPerformance("chitogetap",false);
             }
             if(visitor!=null && visitor.Independent && (app.Data.Quiet || (app.Music!=null && app.Music.Playing) || (lyricPlaying && lyricLine.Length>0) ||
                 (app.FocusActive && !app.FocusPaused)))EndIndependentVisit();

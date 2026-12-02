@@ -1,4 +1,4 @@
-param([string]$Output = (Join-Path $PSScriptRoot '..\build\DeskAtelier.exe'), [switch]$Preview)
+param([string]$Output = (Join-Path $PSScriptRoot '..\build\DeskAtelier.exe'), [switch]$Preview, [switch]$ChitogePreview)
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (!(Test-Path -LiteralPath $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
@@ -10,7 +10,8 @@ $params = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/utf8out
   "/resource:$PSScriptRoot\CardTheme.xaml,DeskMate.CardTheme.xaml",
   '/reference:System.dll','/reference:System.Core.dll','/reference:System.Xml.dll','/reference:System.Xaml.dll',
   '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.IO.Compression.dll','/reference:System.Web.Extensions.dll')
-if ($Preview) { $params += '/define:DESKATELIER_PREVIEW' }
+if ($Preview -or $ChitogePreview) { $params += '/define:DESKATELIER_PREVIEW' }
+if ($ChitogePreview) { $params += '/define:CHITOGE_PREVIEW' }
 foreach ($lib in 'WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','UIAutomationClient.dll','UIAutomationProvider.dll','UIAutomationTypes.dll') { $params += "/reference:$framework\WPF\$lib" }
 foreach ($lib in 'System.Runtime.dll','System.Runtime.WindowsRuntime.dll','System.Runtime.InteropServices.WindowsRuntime.dll','System.Collections.dll') { $params += "/reference:$framework\$lib" }
 $systemMetadata = Join-Path $env:WINDIR 'System32\WinMetadata'

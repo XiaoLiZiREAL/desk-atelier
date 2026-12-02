@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -79,11 +79,11 @@ namespace DeskMate
             if(poses==null)return false;
             perchPoses=poses;
             perchStillPoses=LoadPerchAtlas("window-rest-"+currentArtId+".png",6);
-            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",IsKuroneko?12:IsKuronekoHome?HomeSeatMotion.LoungeCount:28);
+            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",IsKuroneko?12:IsKuronekoHome?HomeSeatMotion.LoungeCount:ChitogeWardrobe.RoleOf(currentArtId)=="chitoge"?20:28);
             if(IsKuroneko && perchLoungePoses==null)
                 perchLoungePoses=LoadPerchAtlas("window-lounge-kuroneko.png",6);
             perchSwingPoses=currentArtId=="steve"?null:LoadPerchAtlas("window-swing-"+currentArtId+".png",IsKuronekoHome?HomeSeatMotion.SwingCount:IsKuroneko?8:WindowSeatRoutine.SwingPoseCount);
-            homePerchEntry=IsKuronekoHome?LoadPerchAtlas("window-sit-entry-kuroneko-home.png",8):null;
+            homePerchEntry=(IsKuronekoHome || ChitogeWardrobe.RoleOf(currentArtId)=="chitoge")?LoadPerchAtlas("window-sit-entry-"+currentArtId+".png",8):null;
             perchPoseArt=currentArtId;
             return true;
         }
@@ -379,7 +379,7 @@ namespace DeskMate
             if(bubble.Visibility!=Visibility.Collapsed)bubble.Visibility=Visibility.Collapsed;
             if(parkedProp.Visibility!=Visibility.Collapsed)parkedProp.Visibility=Visibility.Collapsed;
             if(parkedMusicGuitar.Visibility!=Visibility.Collapsed)parkedMusicGuitar.Visibility=Visibility.Collapsed;
-            if(IsKuronekoHome && homePerchEntry!=null && !app.Data.Quiet && now-homePerchAt<8*KuronekoWardrobe.PerchStepMs){
+            if(homePerchEntry!=null && !app.Data.Quiet && now-homePerchAt<8*KuronekoWardrobe.PerchStepMs){
                 ShowPose(homePerchEntry[Math.Max(0,(int)((now-homePerchAt)/KuronekoWardrobe.PerchStepMs))]);return;
             }
             if(RenderKuronekoNote(now))return;
@@ -421,7 +421,8 @@ namespace DeskMate
         void LeaveWindowPerch() { ClearWindowPerch(true); }
         void RequestPerchExit()
         {
-            var exit=IsKuronekoHome && perchAligned?LoadPerchAtlas("window-sit-exit-kuroneko-home.png",8):null;
+            string exitingArt=currentArtId;
+            var exit=(IsKuronekoHome || ChitogeWardrobe.RoleOf(exitingArt)=="chitoge") && perchAligned?LoadPerchAtlas("window-sit-exit-"+exitingArt+".png",8):null;
             if(exit==null || app.Data.Quiet){LeaveWindowPerch();return;}
             var window=perchTarget;
             if(homePerchExitAt>0)return;
@@ -429,7 +430,7 @@ namespace DeskMate
             var animation=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(KuronekoWardrobe.PerchStepMs)};
             int cel=0;
             animation.Tick+=delegate{
-                if(disposed || !IsKuronekoHome || perchTarget!=window || pressing || dragging || !IsWindow(window)){
+                if(disposed || currentArtId!=exitingArt || perchTarget!=window || pressing || dragging || !IsWindow(window)){
                     animation.Stop();homePerchExitAt=0;
                     if(!disposed && perchTarget==window)LeaveWindowPerch();
                 }else if(++cel>=exit.Length){animation.Stop();homePerchExitAt=0;LeaveWindowPerch();}

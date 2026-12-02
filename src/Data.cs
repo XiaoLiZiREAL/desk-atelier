@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -43,6 +43,8 @@ namespace DeskMate
         public bool HideFullscreen = true;
         public string Character = "rem";
         public string MutsumiOutfit = "uniform";
+        public string ChitogeOutfit = "uniform";
+        public bool ChitogeBeachJacket = true;
         public string KuronekoOutfit = "gothic";
         public int KuronekoHomeRoutine;
         public string RoomTheme = "sage";
@@ -123,6 +125,7 @@ namespace DeskMate
             if (String.IsNullOrWhiteSpace(data.RoomTheme)) data.RoomTheme = "sage";
             if(data.MutsumiOutfit!="stage")data.MutsumiOutfit="uniform";
             data.KuronekoOutfit=KuronekoWardrobe.Normalize(data.KuronekoOutfit);
+            data.ChitogeOutfit=ChitogeWardrobe.Normalize(data.ChitogeOutfit);
             if (Double.IsInfinity(data.PetX)) data.PetX = double.NaN;
             if (Double.IsInfinity(data.PetY)) data.PetY = double.NaN;
             if (Double.IsInfinity(data.PetScale) || Double.IsNaN(data.PetScale) || data.PetScale <= 0)

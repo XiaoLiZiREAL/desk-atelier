@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -22,11 +22,13 @@ namespace DeskMate
         public string MutsumiBedtimeNight;
         public bool KurisuBedtimeEnabled=true, HitoriBedtimeEnabled=true, RemBedtimeEnabled=true;
         public string KurisuBedtimeNight, HitoriBedtimeNight, RemBedtimeNight;
+        public bool ChitogeBedtimeEnabled=true;
+        public string ChitogeBedtimeNight;
     }
 
     public sealed partial class PetWindow
     {
-        Forms.ToolStripMenuItem bedtimeItem, bedtimeAutoItem;
+        Forms.ToolStripMenuItem bedtimeItem;
         Window bedsideWindow;
         Image bedsideImage;
         BedtimeTimeline bedsideTime;
@@ -92,9 +94,9 @@ namespace DeskMate
         const string MutsumiBedtimeWake="bedtime-mutsumi-wake.png";
         string MutsumiRedressAsset { get {return bedsideMutsumiArt=="mutsumi-stage"?"bedtime-mutsumi-redress-stage.png":"bedtime-mutsumi-redress-uniform.png";} }
         string NewBedtimeRole { get {
-            return currentArtId=="kurisu" || currentArtId=="hitori" || currentArtId=="rem"?currentArtId:null;
+            return currentArtId=="kurisu" || currentArtId=="hitori" || currentArtId=="rem" || ChitogeWardrobe.RoleOf(currentArtId)=="chitoge"?ChitogeWardrobe.RoleOf(currentArtId):null;
         } }
-        static string NewBedtimeAsset(string role,string part) {return "bedtime-"+role+"-"+part+".png";}
+        string NewBedtimeAsset(string role,string part) {return "bedtime-"+(role==ChitogeWardrobe.Role&&ChitogeWardrobe.IsBeach(currentArtId)?currentArtId:role)+"-"+part+".png";}
         bool IsBedtimeActor { get { return IsBedtimeSteve || IsBedtimeKuroneko || IsBedtimeMutsumi || NewBedtimeRole!=null; } }
         string BedtimeRoleKey { get {return IsBedtimeSteve?"steve":IsBedtimeMutsumi?"mutsumi":IsBedtimeKuroneko?"kuroneko":NewBedtimeRole;} }
         string BedtimeActorName { get {
@@ -103,18 +105,9 @@ namespace DeskMate
                 case "mutsumi":return "睦";
                 case "kurisu":return "红莉栖";
                 case "hitori":return "后藤独";
+                case "chitoge":return "千棘";
                 case "rem":return "蕾姆";
                 default:return "黑猫";
-            }
-        } }
-        bool ActorBedtimeAuto { get {
-            switch(BedtimeRoleKey) {
-                case "steve":return app.Data.SteveBedtimeEnabled;
-                case "mutsumi":return app.Data.MutsumiBedtimeEnabled;
-                case "kurisu":return app.Data.KurisuBedtimeEnabled;
-                case "hitori":return app.Data.HitoriBedtimeEnabled;
-                case "rem":return app.Data.RemBedtimeEnabled;
-                default:return app.Data.KuronekoBedtimeEnabled;
             }
         } }
         string ActorBedtimeNight { get {
@@ -123,6 +116,7 @@ namespace DeskMate
                 case "mutsumi":return app.Data.MutsumiBedtimeNight;
                 case "kurisu":return app.Data.KurisuBedtimeNight;
                 case "hitori":return app.Data.HitoriBedtimeNight;
+                case "chitoge":return app.Data.ChitogeBedtimeNight;
                 case "rem":return app.Data.RemBedtimeNight;
                 default:return app.Data.KuronekoBedtimeNight;
             }
@@ -133,6 +127,7 @@ namespace DeskMate
                 case "mutsumi":app.Data.MutsumiBedtimeNight=key;break;
                 case "kurisu":app.Data.KurisuBedtimeNight=key;break;
                 case "hitori":app.Data.HitoriBedtimeNight=key;break;
+                case "chitoge":app.Data.ChitogeBedtimeNight=key;break;
                 case "rem":app.Data.RemBedtimeNight=key;break;
                 case "kuroneko":app.Data.KuronekoBedtimeNight=key;break;
             }
@@ -142,6 +137,7 @@ namespace DeskMate
         bool HasBedtimeArt {
             get {
                 string added=NewBedtimeRole;
+                if(added=="chitoge")return Array.TrueForAll(new[]{"entry1","sleep","wake"}, part=>File.Exists(app.Asset(NewBedtimeAsset(added,part))));
                 if(added!=null)return Array.TrueForAll(new[]{"entry1","entry2","sleep","wake"}, part=>File.Exists(app.Asset(NewBedtimeAsset(added,part))));
                 if(IsBedtimeSteve)return File.Exists(app.Asset(SteveBedtimeSleep)) &&
                     Array.TrueForAll(SteveBedtimeSections, name=>File.Exists(app.Asset(name))) &&
@@ -156,41 +152,19 @@ namespace DeskMate
         }
         void AddBedtimeTray()
         {
-            bedtimeItem=AddTray("黑猫：准备睡觉", ToggleBedtime);
-            bedtimeAutoItem=AddTray("黑猫：晚上9点后自主休息",delegate { SetBedtimeAuto(bedtimeAutoItem.Checked); });
-            bedtimeAutoItem.CheckOnClick=true;
+            bedtimeItem=AddTray("叫醒",ToggleBedtime);
+            bedtimeItem.Visible=false;
         }
         void UpdateBedtimeTray()
         {
             if(bedtimeItem==null)return;
-            bedtimeItem.Visible=InBedtime || HasBedtimeArt;
-            bedtimeItem.Text=bedsideRedressing?"睦：正在换衣服":bedsideLounge?"睦：再睡一会":InBedtime ? "叫醒"+BedtimeActorName:bedsidePendingUntil>0?"取消睡觉安排":BedtimeActorName+"：准备睡觉";
-            bedtimeAutoItem.Visible=HasBedtimeArt;
-            bedtimeAutoItem.Text=BedtimeActorName+"：晚上9点后自主休息";
-            bedtimeAutoItem.Checked=ActorBedtimeAuto;
+            bedtimeItem.Visible=InBedtime && !bedsideRedressing && !bedsideLounge;
+            bedtimeItem.Text="叫醒"+BedtimeActorName;
         }
         void AddBedtimeMenu(ContextMenu popup)
         {
-            if(!HasBedtimeArt || bedsideRedressing)return;
-            AddOverlay(popup,bedsideLounge?"再睡一会":InBedtime?"叫醒"+BedtimeActorName:bedsidePendingUntil>0?"取消睡觉安排":"准备睡觉","\uE708",ToggleBedtime);
-            if(bedsideLounge)AddOverlay(popup,"换回原服装","\uE72B",delegate{StopBedtime(true);});
-            var item=AddOverlay(popup,BedtimeActorName+"晚上9点后自主休息","\uE916",null);
-            item.IsCheckable=true;
-            item.IsChecked=ActorBedtimeAuto;
-            item.Click+=delegate{SetBedtimeAuto(item.IsChecked);};
-        }
-        void SetBedtimeAuto(bool value)
-        {
-            switch(BedtimeRoleKey) {
-                case "steve":app.Data.SteveBedtimeEnabled=value;break;
-                case "mutsumi":app.Data.MutsumiBedtimeEnabled=value;break;
-                case "kurisu":app.Data.KurisuBedtimeEnabled=value;break;
-                case "hitori":app.Data.HitoriBedtimeEnabled=value;break;
-                case "rem":app.Data.RemBedtimeEnabled=value;break;
-                case "kuroneko":app.Data.KuronekoBedtimeEnabled=value;break;
-            }
-            app.Save();
-            UpdateBedtimeTray();
+            if(!InBedtime || bedsideRedressing || bedsideLounge)return;
+            AddOverlay(popup,"叫醒"+BedtimeActorName,"\uE708",ToggleBedtime);
         }
         void ToggleBedtime()
         {
@@ -333,7 +307,7 @@ namespace DeskMate
             }
             if(bedsidePendingUntil>0 && (now>=bedsidePendingUntil || bedsidePendingArt!=currentArtId)){bedsidePendingUntil=0;UpdateBedtimeTray();}
             bool requested=bedsidePendingUntil>0;
-            if(!IsBedtimeActor || now<bedsideRetryAt || (!requested && (!ActorBedtimeAuto || !night || ActorBedtimeNight==nightKey)))return false;
+            if(!IsBedtimeActor || now<bedsideRetryAt || (!requested && (!night || ActorBedtimeNight==nightKey)))return false;
             bool busy=CompanionOccupied() || typingShowing || perchTarget!=IntPtr.Zero || app.FocusActive || ShowingMovie || WalkingToMovie ||
                 movieManual || PaperPlaneActive || ShowingCatCameo || ShowingDesktopScene ||
                 hideScene!=null || kuronekoClip!=null || kuronekoClicks.HasPending || activePoses!=null ||
@@ -362,7 +336,8 @@ namespace DeskMate
                 bedsideMutsumi=IsBedtimeMutsumi;
                 bedsideNewRole=NewBedtimeRole;
                 bedsideMutsumiArt=bedsideMutsumi?currentArtId:null;
-                bedsideSections=bedsideNewRole!=null?new[]{NewBedtimeAsset(bedsideNewRole,"entry1"),NewBedtimeAsset(bedsideNewRole,"entry2")}:
+                bedsideSections=bedsideNewRole=="chitoge"?new[]{NewBedtimeAsset("chitoge","entry1")}:
+                    bedsideNewRole!=null?new[]{NewBedtimeAsset(bedsideNewRole,"entry1"),NewBedtimeAsset(bedsideNewRole,"entry2")}:
                     bedsideSteve?SteveBedtimeSections:
                     bedsideMutsumi?MutsumiOpening(currentArtId=="mutsumi-stage",bedsideUsePajamas):
                     !IsKuronekoHome?GothicBedtimeSections:new[]{BedsideEntryAsset};
@@ -378,6 +353,7 @@ namespace DeskMate
                         : bedsideMutsumi ? (bedsideUsePajamas||part>0 ?
                             new[]{125,125,145,135,140,130,130,140,160,165,125,130,140,155,180,290} :
                             new[]{140,125,125,125,125,125,130,135,120,125,140,140,135,125,145,190})
+                        : bedsideNewRole=="chitoge" ? new[]{265,245,150,160,190,180,175,190,180,200,210,170,230,200,155,170}
                         : bedsideNewRole!=null ? (part==0?
                              new[]{155,135,130,125,135,140,155,130,145,135,140,130,145,155,155,195}:
                              new[]{145,130,150,130,145,155,150,160,150,135,135,145,150,150,165,215})
@@ -394,6 +370,8 @@ namespace DeskMate
                     var wakeHolds=new int[32];
                     for(int i=0;i<wakeHolds.Length;i++)wakeHolds[i]=i<16?(i==0?115:55):(i==31?200:105);
                     bedsideTime.Begin(now,holds.ToArray(),8,185,wakeHolds);
+                } else if(bedsideNewRole=="chitoge") {
+                    bedsideTime.Begin(now,holds.ToArray(),16,235,new[]{140,185,205,170,190,180,175,170,190,195,190,250,195,170,175,265});
                 } else if(bedsideNewRole!=null) {
                     bedsideTime.Begin(now,holds.ToArray(),16,235,
                         new[]{185,145,135,135,135,130,130,145,135,140,140,145,135,155,165,205});
