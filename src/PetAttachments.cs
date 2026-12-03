@@ -145,18 +145,25 @@ namespace DeskMate
                 return converted;
             }
 
+            internal bool IsCharacterPixel(Point p){return SamplePixel(p) && sample[3]>=32;}
+            bool SamplePixel(Point p)
+            {
+                var frame=Source as BitmapSource;
+                if(frame==null || RenderSize.Width<=0 || RenderSize.Height<=0 || p.X<0 || p.Y<0 ||
+                   p.X>=RenderSize.Width || p.Y>=RenderSize.Height)return false;
+                double fit=Math.Min(RenderSize.Width/frame.PixelWidth,RenderSize.Height/frame.PixelHeight);
+                double offsetX=(RenderSize.Width-frame.PixelWidth*fit)/2,offsetY=(RenderSize.Height-frame.PixelHeight*fit)/2;
+                int x=(int)Math.Floor((p.X-offsetX)/fit),y=(int)Math.Floor((p.Y-offsetY)/fit);
+                if(x<0 || y<0 || x>=frame.PixelWidth || y>=frame.PixelHeight)return false;
+                if(frame!=hitFrame){hitFrame=frame;hitPixels=Readable(frame);}
+                hitPixels.CopyPixels(new Int32Rect(x,y,1,1),sample,sample.Length,0);
+                return true;
+            }
+
             protected override HitTestResult HitTestCore(PointHitTestParameters hit)
             {
-                Point p = hit.HitPoint;
-                var frame = Source as BitmapSource;
-                if (frame != null && RenderSize.Width > 0 && RenderSize.Height > 0 && (passThroughTransparent || AttachmentAt!=null && AttachmentAt(p)))
-                {
-                    if (frame != hitFrame) { hitFrame = frame; hitPixels = Readable(frame); }
-                    int x = Math.Max(0, Math.Min(frame.PixelWidth-1, (int)(p.X * frame.PixelWidth / RenderSize.Width)));
-                    int y = Math.Max(0, Math.Min(frame.PixelHeight-1, (int)(p.Y * frame.PixelHeight / RenderSize.Height)));
-                    hitPixels.CopyPixels(new Int32Rect(x, y, 1, 1), sample, sample.Length, 0);
-                    if (sample[3] < 32) return null;
-                }
+                if((passThroughTransparent || AttachmentAt!=null && AttachmentAt(hit.HitPoint)) &&
+                   !IsCharacterPixel(hit.HitPoint))return null;
                 return base.HitTestCore(hit);
             }
         }

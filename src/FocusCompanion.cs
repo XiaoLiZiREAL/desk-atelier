@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 
 namespace DeskMate
@@ -45,7 +45,7 @@ namespace DeskMate
                 !app.Data.Quiet && (IsKuroneko || IsKuronekoHome || !MusicPlaying) && !PerformingPaper &&
                 (quickMenu==null || !quickMenu.IsOpen) && !menu.Visible;
             var entry=focusCue.Pending && !perchAligned && HasFocusCostume?ActionFrames(character,"focusmate-entry"):null;
-            var exit=IsKuronekoHome && entry!=null && !app.FocusActive?ActionFrames(character,"focusmate-exit"):null;
+            var exit=(IsKuronekoHome || ChitogeWardrobe.RoleOf(currentArtId)=="chitoge") && entry!=null && !app.FocusActive?ActionFrames(character,"focusmate-exit"):null;
             int frame=focusCue.Step(FocusTimingArt,now,available && ready,app.FocusPaused,entry!=null,exit!=null);
             if(frame<0)return false;
             string costume=FocusMateCostume;

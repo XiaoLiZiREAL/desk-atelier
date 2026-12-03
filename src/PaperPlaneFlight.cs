@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 
 namespace DeskMate
 {
@@ -48,10 +48,22 @@ namespace DeskMate
             new[]{80,90,90,175,205,260,280,330,270,420,240,250,120,250,255},"掉在这里了。","飞过去了。");
         static readonly PaperPlaneAct stage=new PaperPlaneAct("mutsumi-stage",0.4323,0.3077,0.2500,0.3029,0.9471,
             new[]{90,90,90,170,205,260,280,350,290,440,250,300,130,255,260},"还能再飞一次。","……退场了。");
+        static readonly PaperPlaneAct chitoge=new PaperPlaneAct("chitoge",.34,.45,.26,.47,.942,
+            new[]{85,95,105,180,210,250,195,310,360,390,230,240,125,245,230},"差一点！这回可不会漏接了。","欸？你再飞一次，我肯定接得到。");
+        // Each outfit has its own sheet. Keep stable profiles for active-flight identity checks.
+        PaperPlaneAct WithArt(string artId)
+        {
+            return new PaperPlaneAct(artId,Hands.X,Hands.Y,Launch.X,Launch.Y,Feet.Y,ms,Near,Miss);
+        }
+        static readonly PaperPlaneAct chitogeCovered=chitoge.WithArt(ChitogeWardrobe.CoveredArt);
+        static readonly PaperPlaneAct chitogeOpen=chitoge.WithArt(ChitogeWardrobe.OpenArt);
+
         internal static PaperPlaneAct For(string artId)
         {
-            switch(artId){case "kuroneko":return kuro;case "kuroneko-home":return home;case "rem":return rem;case "kurisu":return kurisu;
-                case "hitori":return hitori;case "mutsumi":return mutsumi;case "mutsumi-stage":return stage;default:return null;}
+            if(artId==ChitogeWardrobe.CoveredArt)return chitogeCovered;
+            if(artId==ChitogeWardrobe.OpenArt)return chitogeOpen;
+            switch(ChitogeWardrobe.RoleOf(artId)){case "kuroneko":return kuro;case "kuroneko-home":return home;case "rem":return rem;case "kurisu":return kurisu;
+                case "hitori":return hitori;case "mutsumi":return mutsumi;case "mutsumi-stage":return stage;case "chitoge":return chitoge;default:return null;}
         }
     }
     internal enum PlaneOutcome { Flying,Caught,Feet,Miss }

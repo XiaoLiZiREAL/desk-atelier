@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -20,6 +21,10 @@ namespace DeskMate
         readonly Border toast=new Border();
         readonly Grid toolShell=new Grid();
         readonly DispatcherTimer toastTimer=new DispatcherTimer();
+        readonly DispatcherTimer scaleSaveTimer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(180)};
+        string pendingSizeRole,pendingSizeOutfit;
+        double pendingSize;
+        bool draggingSizeThumb;
         readonly ScrollViewer scroll=new ScrollViewer { VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,CanContentScroll=false };
         static readonly Dictionary<string,string> names=new Dictionary<string,string> {
@@ -68,6 +73,7 @@ namespace DeskMate
             var backing = new Border {Background=Ui.Color(Ui.Paper),CornerRadius=surface.CornerRadius,
                 Margin=surface.Margin,Effect=shadow,IsHitTestVisible=false};
             toolShell.Children.Add(backing);toolShell.Children.Add(surface);Content=toolShell;
+            scaleSaveTimer.Tick+=delegate{FlushScaleSave();};
             toastTimer.Interval=TimeSpan.FromSeconds(3.5);
             toastTimer.Tick+=delegate{toastTimer.Stop();toast.Visibility=Visibility.Collapsed;};
             Closing+=delegate(object s,System.ComponentModel.CancelEventArgs e) {
@@ -78,7 +84,7 @@ namespace DeskMate
                 else if(e.Key==Key.Left && Keyboard.Modifiers==ModifierKeys.Alt){GoBack();e.Handled=true;}
             };
             SourceInitialized+=delegate{AnchorCard();};
-            IsVisibleChanged+=delegate { if(!IsVisible)FlushStickySave();app.Pet.UpdateFlyoutDismissal(); };
+            IsVisibleChanged+=delegate { if(!IsVisible){draggingSizeThumb=false;FlushStickySave();FlushScaleSave();}app.Pet.UpdateFlyoutDismissal(); };
             IsVisibleChanged+=delegate{if(IsVisible){AnchorCard();Dispatcher.BeginInvoke((Action)AnchorCard,DispatcherPriority.Loaded);}};
             SizeChanged+=delegate{if(IsVisible)AnchorCard();};
             app.Pet.LocationChanged+=delegate{if(IsVisible)AnchorCard();};
@@ -154,19 +160,27 @@ namespace DeskMate
                 BorderBrush=Ui.Color(Ui.Line),Child=content,Margin=new Thickness(0,0,0,3)};
         }
 
+        internal void FlushScaleSave()
+        {
+            scaleSaveTimer.Stop();
+            if(pendingSizeRole==null)return;
+            string role=pendingSizeRole;pendingSizeRole=null;
+            app.Data.SetCompanionScale(role,pendingSizeOutfit,pendingSize);
+            app.Pet.Sync();app.Save();
+        }
+
         bool collectionOpen,appearanceOpen,privacyOpen,steveFocusOpen;
         string nicknameDraft;
         UIElement SettingsPage()
         {
             var settings=new StackPanel();
-            var pair=new Grid();
-            string[][] builtin={new[]{"rem","蕾姆","蕾姆"},new[]{"kurisu","牧濑红莉栖","红莉栖"},new[]{"steve","史蒂夫","史蒂夫"},new[]{"hitori","后藤独","后藤独"},new[]{"mutsumi","若叶睦","若叶睦"},new[]{"kuroneko","黑猫","黑猫"}};
+            var pair=new UniformGrid{Columns=3,Margin=new Thickness(-4,0,-4,3)};
+            string[][] builtin={new[]{"rem","蕾姆","蕾姆"},new[]{"kurisu","牧濑红莉栖","红莉栖"},new[]{"steve","史蒂夫","史蒂夫"},new[]{"hitori","后藤独","后藤独"},new[]{"mutsumi","若叶睦","若叶睦"},new[]{"kuroneko","黑猫","黑猫"},new[]{"chitoge","桐崎千棘","千棘"}};
             foreach(var item in builtin.Where(x=>System.IO.File.Exists(app.Asset(x[0]+"-still.png"))))
             {
                 string id=item[0],name=item[1];bool active=app.Data.Character==id;
-                int column=pair.ColumnDefinitions.Count;pair.ColumnDefinitions.Add(new ColumnDefinition());
-                var button=Ui.Button(name,delegate{app.Data.Character=id;app.Save();app.Pet.Sync();app.Pet.Reveal();RefreshPage();});
-                var pic=Ui.Picture(app.Asset(app.CharacterArtId(id)+"-still.png"),41,49);
+                var button=Ui.Button(name,delegate{FlushScaleSave();app.Data.Character=id;app.Save();app.Pet.Sync();app.Pet.Reveal();RefreshPage();});
+                var pic=Ui.ChoicePortrait(app.Asset(app.CharacterArtId(id)+"-still.png"));
                 var label=Ui.Heading(item[2],13);label.HorizontalAlignment=HorizontalAlignment.Center;
                 var portrait=new Grid();portrait.Children.Add(Ui.Stack(pic,label));
                 if(active){
@@ -175,11 +189,11 @@ namespace DeskMate
                         Background=Ui.Color(Ui.Accent),VerticalAlignment=VerticalAlignment.Top,HorizontalAlignment=HorizontalAlignment.Right});
                 }
                 button.Content=portrait;button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-                button.Padding=new Thickness(2,6,2,7);button.Margin=new Thickness(column==0?0:2,0,column==builtin.Length-1?0:2,5);
+                button.Padding=new Thickness(6,7,6,8);button.Margin=new Thickness(4,0,4,8);
                 button.Background=Ui.Color(active?Ui.Selection:Ui.Soft);button.BorderBrush=Ui.Color(active?Ui.Accent:Ui.Soft);
                 button.ToolTip=id=="steve"?"史蒂夫 · Minecraft Java 1.8 经典造型":id=="hitori"?"后藤独（波奇）· 孤独摇滚！":name;
                 AutomationProperties.SetHelpText(button,active?"当前伙伴":"切换伙伴");
-                AutomationProperties.SetName(button,name);Grid.SetColumn(button,column);pair.Children.Add(button);
+                AutomationProperties.SetName(button,name);pair.Children.Add(button);
             }
             settings.Children.Add(pair);
             settings.Children.Add(CompactDetails("导入与切换其他角色",ImportedCompanionCard(),collectionOpen,v=>collectionOpen=v));
@@ -194,16 +208,36 @@ namespace DeskMate
                 SettingCheck("安静陪伴，暂停主动活动和字幕",app.Data.Quiet,v=>app.Data.Quiet=v),
                 SettingCheck("让伙伴保持在其他窗口上方",app.Data.AlwaysOnTop,v=>{app.Data.AlwaysOnTop=v;Topmost=v;}),
                 SettingCheck("全屏游戏或放映时自动收起",app.Data.HideFullscreen,v=>app.Data.HideFullscreen=v))));
-            var scale=new Slider{Minimum=.65,Maximum=1.8,Value=app.Data.PetScale,TickFrequency=.05,IsSnapToTickEnabled=true,Width=142,VerticalAlignment=VerticalAlignment.Center};
-            var percent=Ui.Text(Math.Round(app.Data.PetScale*100)+"%",12,Ui.Muted);AutomationProperties.SetName(scale,"桌宠大小");
-            scale.ValueChanged+=delegate{app.Data.PetScale=scale.Value;percent.Text=Math.Round(scale.Value*100)+"%";app.Pet.Sync();};
-            scale.LostMouseCapture+=delegate{app.Save();};scale.LostKeyboardFocus+=delegate{app.Save();};
+            string sizeRole=app.Data.Character,sizeOutfit=app.SizeOutfitKey(sizeRole);
+            double sizeValue=app.CompanionScaleFor(sizeRole);
+            var scale=new Slider{Minimum=.65,Maximum=1.8,Value=sizeValue,TickFrequency=.05,IsSnapToTickEnabled=true,Width=142,VerticalAlignment=VerticalAlignment.Center};
+            var percent=Ui.Text(Math.Round(sizeValue*100)+"%",12,Ui.Muted);AutomationProperties.SetName(scale,"桌宠大小");
+            string sizeTip=(sizeOutfit.Length==0?"调整当前伙伴。":"仅调整当前衣装。")+"默认 "+Math.Round(SaveData.DefaultCompanionScale(sizeRole,sizeOutfit)*100)+"%。";
+            scale.ToolTip=sizeTip;AutomationProperties.SetHelpText(scale,sizeTip);
+            scale.ValueChanged+=delegate{
+                if(app.Data.Character!=sizeRole || app.SizeOutfitKey(sizeRole)!=sizeOutfit)return;
+                pendingSizeRole=sizeRole;pendingSizeOutfit=sizeOutfit;pendingSize=scale.Value;
+                percent.Text=Math.Round(scale.Value*100)+"%";
+                scaleSaveTimer.Stop();
+                if(!draggingSizeThumb && !scale.IsMouseCaptureWithin)scaleSaveTimer.Start();
+            };
+            scale.AddHandler(Thumb.DragStartedEvent,new DragStartedEventHandler(delegate{
+                draggingSizeThumb=true;scaleSaveTimer.Stop();
+            }),true);
+            scale.AddHandler(Thumb.DragCompletedEvent,new DragCompletedEventHandler(delegate{
+                draggingSizeThumb=false;FlushScaleSave();
+            }),true);
+            scale.AddHandler(Mouse.LostMouseCaptureEvent,new MouseEventHandler(delegate{
+                if(!draggingSizeThumb && !scale.IsMouseCaptureWithin)FlushScaleSave();
+            }),true);
+            scale.LostKeyboardFocus+=delegate{if(!draggingSizeThumb)FlushScaleSave();};
             var nickname=Ui.Input(nicknameDraft??app.Data.Nickname);nickname.MaxLength=18;nickname.Width=145;AutomationProperties.SetName(nickname,"伙伴对你的称呼");
             nickname.TextChanged+=delegate{nicknameDraft=nickname.Text;};
             var saveName=Ui.Button("保存称呼",delegate{
                 app.Data.Nickname=nickname.Text.Trim();app.Save();nickname.Text=app.Data.Nickname;nicknameDraft=null;ShowStatus("称呼已保存。");
             });
-            settings.Children.Add(CompactDetails("大小与称呼",Ui.Stack(Ui.Row(Ui.Text("桌宠大小  ",12,Ui.Muted),scale,percent),
+            string outfitLabel=Studio.SizeOutfitLabel(sizeRole,sizeOutfit);
+            settings.Children.Add(CompactDetails("大小与称呼",Ui.Stack(Ui.Row(Ui.Text((outfitLabel.Length==0?"当前伙伴":outfitLabel)+"大小  ",12,Ui.Muted),scale,percent),
                 Ui.Text("伙伴怎么称呼你",12,Ui.Muted),Ui.Row(nickname,saveName)),appearanceOpen,v=>appearanceOpen=v));
             settings.Children.Add(CompactDetails("歌词隐私",Ui.Stack(
                 SettingCheck("联网匹配同步歌词",app.Data.OnlineLyrics,v=>app.Music.SetLyricPrivacy(v,app.Data.ReadLyricWindow)),

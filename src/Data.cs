@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -33,16 +33,107 @@ namespace DeskMate
         public string Kind = "file";
     }
 
+    public sealed class CompanionSize
+    {
+        public string Role;
+        public string Outfit;
+        public double Scale = 1;
+    }
+
     public partial class SaveData
     {
         public double PetX = double.NaN;
         public double PetY = double.NaN;
-        public double PetScale = 1;
+        public double PetScale = 1; // Kept for older saves; unadjusted outfits now always start at 100%.
+        public List<CompanionSize> CompanionSizes = new List<CompanionSize>();
+        public bool ShouldSerializeCompanionSizes() { return CompanionSizes != null && CompanionSizes.Count > 0; }
+
+        static double ValidScale(double scale)
+        {
+            if (Double.IsInfinity(scale) || Double.IsNaN(scale) || scale <= 0) return 1;
+            return Math.Max(.65, Math.Min(1.8, scale));
+        }
+
+        public string SizeOutfit(string role)
+        {
+            switch(role)
+            {
+                case "chitoge": return ChitogeWardrobe.Normalize(ChitogeOutfit);
+                case "kuroneko": return KuronekoWardrobe.Normalize(KuronekoOutfit);
+                case "mutsumi": return MutsumiOutfit=="stage"?"stage":"uniform";
+                default: return "";
+            }
+        }
+
+        static bool ValidSizeOutfit(string role,string outfit)
+        {
+            switch(role)
+            {
+                case "chitoge": return outfit=="uniform" || outfit=="beach";
+                case "kuroneko": return outfit=="gothic" || outfit=="home";
+                case "mutsumi": return outfit=="uniform" || outfit=="stage";
+                default: return String.IsNullOrEmpty(outfit);
+            }
+        }
+
+        [XmlIgnore]
+        public double CurrentCompanionScale { get { return CompanionScale(Character,SizeOutfit(Character)); } }
+
+        internal static double DefaultCompanionScale(string role,string outfit)
+        {
+            switch(role)
+            {
+                case "mutsumi": return 1.30;
+                case "kuroneko": return 1.20;
+                case "chitoge": return outfit=="beach"?1.35:1.20;
+                default:return 1.00;
+            }
+        }
+
+        public double CompanionScale(string role,string outfit)
+        {
+            var match=CompanionSizes==null?null:CompanionSizes.Find(s=>s!=null && s.Role==role && (s.Outfit??"")==outfit);
+            return match==null?DefaultCompanionScale(role,outfit):ValidScale(match.Scale);
+        }
+
+        public void SetCurrentCompanionScale(double scale)
+        {SetCompanionScale(Character,SizeOutfit(Character),scale);}
+
+        public void SetCompanionScale(string role,string outfit,double scale)
+        {
+            if ((!CompanionArchive.IsBuiltin(role) && !CompanionArchive.IsId(role)) || !ValidSizeOutfit(role,outfit)) return;
+            if (CompanionSizes==null)CompanionSizes=new List<CompanionSize>();
+            var match=CompanionSizes.Find(s=>s!=null && s.Role==role && (s.Outfit??"")==outfit);
+            if(match==null)
+            {
+                match=new CompanionSize{Role=role,Outfit=outfit};
+                CompanionSizes.Add(match);
+            }
+            match.Scale=ValidScale(scale);
+        }
+
+        internal void NormalizeCompanionSizes()
+        {
+            if(CompanionSizes==null)CompanionSizes=new List<CompanionSize>();
+            // Explicit outfit settings win over a legacy role-only setting.
+            var seen=new HashSet<string>(StringComparer.Ordinal);
+            var normalized=new List<CompanionSize>();
+            foreach(var size in CompanionSizes.OrderBy(x=>x==null || String.IsNullOrEmpty(x.Outfit)))
+            {
+                if(size==null || (!CompanionArchive.IsBuiltin(size.Role) && !CompanionArchive.IsId(size.Role)))continue;
+                string outfit=String.IsNullOrEmpty(size.Outfit)?SizeOutfit(size.Role):size.Outfit;
+                if(!ValidSizeOutfit(size.Role,outfit) || !seen.Add(size.Role+"|"+outfit))continue;
+                size.Outfit=outfit;size.Scale=ValidScale(size.Scale);normalized.Add(size);
+            }
+            CompanionSizes=normalized;
+        }
         public bool AlwaysOnTop = true;
         public bool Quiet;
         public bool HideFullscreen = true;
         public string Character = "rem";
         public string MutsumiOutfit = "uniform";
+        public string ChitogeOutfit = "uniform";
+        public bool ChitogeBeachJacket = true;
         public string KuronekoOutfit = "gothic";
         public int KuronekoHomeRoutine;
         public string RoomTheme = "sage";
@@ -72,19 +163,25 @@ namespace DeskMate
         private static readonly object FileLock = new object();
         private static string damagedFile;
 
-        private static string DataFolder()
+        internal static string ResolveDataFolder()
         {
             string custom = Environment.GetEnvironmentVariable("DESKATELIER_DATA");
-            return String.IsNullOrWhiteSpace(custom) ?
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskAtelier") :
-                Path.GetFullPath(custom);
+#if CHITOGE_PREVIEW
+            const string portableFolder = "Chitoge-Beach-R4-Data";
+#elif DESKATELIER_PREVIEW
+            const string portableFolder = "DeskAtelier-Test-Data";
+#else
+            const string portableFolder = "DeskAtelier-Data";
+#endif
+            return Path.GetFullPath(String.IsNullOrWhiteSpace(custom) ?
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, portableFolder) : custom);
         }
 
         public static SaveData Load()
         {
             lock (FileLock)
             {
-                string folder = DataFolder();
+                string folder = ResolveDataFolder();
                 string main = Path.Combine(folder, "state.xml");
                 string backup = Path.Combine(folder, "state.bak.xml");
                 SaveData result;
@@ -123,11 +220,13 @@ namespace DeskMate
             if (String.IsNullOrWhiteSpace(data.RoomTheme)) data.RoomTheme = "sage";
             if(data.MutsumiOutfit!="stage")data.MutsumiOutfit="uniform";
             data.KuronekoOutfit=KuronekoWardrobe.Normalize(data.KuronekoOutfit);
+            data.ChitogeOutfit=ChitogeWardrobe.Normalize(data.ChitogeOutfit);
             if (Double.IsInfinity(data.PetX)) data.PetX = double.NaN;
             if (Double.IsInfinity(data.PetY)) data.PetY = double.NaN;
             if (Double.IsInfinity(data.PetScale) || Double.IsNaN(data.PetScale) || data.PetScale <= 0)
                 data.PetScale = 1;
             data.PetScale = Math.Max(0.5, Math.Min(3, data.PetScale));
+            data.NormalizeCompanionSizes();
             data.PlannedMinutes = Math.Max(1, Math.Min(180, data.PlannedMinutes));
             data.PausedSeconds = Math.Max(0, Math.Min(data.PlannedMinutes * 60, data.PausedSeconds));
             if (data.FocusEndUtc < 0 || data.FocusEndUtc > DateTime.MaxValue.Ticks ||
@@ -159,7 +258,7 @@ namespace DeskMate
             lock (FileLock)
             {
                 PrepareStrings(data);
-                string folder = DataFolder();
+                string folder = ResolveDataFolder();
                 Directory.CreateDirectory(folder);
                 string main = Path.Combine(folder, "state.xml");
                 string temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".tmp");

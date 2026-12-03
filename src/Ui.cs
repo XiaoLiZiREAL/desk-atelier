@@ -132,6 +132,42 @@ namespace DeskMate
             }
             img.Freeze(); images[path] = img; return img;
         }
+        static readonly Dictionary<string,BitmapSource> choicePortraits=new Dictionary<string,BitmapSource>();
+
+        internal static Image ChoicePortrait(string path)
+        {
+            BitmapSource source;
+            if(!choicePortraits.TryGetValue(path,out source))
+            {
+                source=Bitmap(path);
+                int w=source.PixelWidth,h=source.PixelHeight;
+                if(w>0 && h>0 && w<=1024 && h<=1024)
+                {
+                    var rgba=new FormatConvertedBitmap(source,PixelFormats.Pbgra32,null,0);
+                    int stride=w*4,minX=w,minY=h,maxX=-1,maxY=-1;
+                    var bytes=new byte[h*stride];rgba.CopyPixels(bytes,stride,0);
+                    for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+                    {
+                        if(bytes[y*stride+x*4+3]<36)continue;
+                        minX=Math.Min(minX,x);minY=Math.Min(minY,y);
+                        maxX=Math.Max(maxX,x);maxY=Math.Max(maxY,y);
+                    }
+                    if(maxX>=minX && maxY>=minY)
+                    {
+                        minX=Math.Max(0,minX-2);minY=Math.Max(0,minY-2);
+                        maxX=Math.Min(w-1,maxX+2);maxY=Math.Min(h-1,maxY+2);
+                        source=new CroppedBitmap(source,new Int32Rect(minX,minY,maxX-minX+1,maxY-minY+1));
+                        source.Freeze();
+                    }
+                }
+                choicePortraits[path]=source;
+            }
+            var icon=new Image{Source=source,Width=70,Height=72,Stretch=Stretch.Uniform,
+                UseLayoutRounding=true,SnapsToDevicePixels=true};
+            RenderOptions.SetBitmapScalingMode(icon,BitmapScalingMode.HighQuality);
+            return icon;
+        }
+
         public static Image Picture(string path, double width, double height)
         {
             return new Image { Source = Bitmap(path), Width = width, Height = height, Stretch = Stretch.Uniform };

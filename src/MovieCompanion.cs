@@ -100,7 +100,8 @@ namespace DeskMate {
    int index=MovieBeat.ArtPose(currentArtId,pose);return MovieFacingFrame(movieArt[index/6][index%6],facing);
   }
   bool ShowingMovie {get{return movieBeat.Active;}}
-  bool CanWatchMovie {get{return MovieBeat.Supports(currentArtId);}}
+  bool CanWatchMovie {get{return !StaticBeach && MovieBeat.Supports(currentArtId) &&
+      (!ChitogeWardrobe.IsBeach(currentArtId) || Studio.HasBeachAsset("motion-"+currentArtId+"-movieentry.png"));}}
   void SetWatchMovies(bool enabled){
    if(app.Data.WatchMoviesEnabled==enabled)return;
    app.Data.WatchMoviesEnabled=enabled;app.Save();
@@ -143,7 +144,7 @@ namespace DeskMate {
    }
    // The drag renderer and its landing bridge temporarily own the sprite.
    if(pressing || dragging)return false;
-   if(IsVisible && movieFaceAfterDrag && bridgeKind=="stopstep" && AdvanceBridge(now))return true;
+   if(IsVisible && movieFaceAfterDrag && (bridgeKind=="stopstep" || bridgeKind=="chitoge-land") && AdvanceBridge(now))return true;
    if(movieFaceAfterDrag){movieFaceAfterDrag=false;StageMovieWalk(now,false);}
    if((ShowingMovie||WalkingToMovie) && !movieManual && !movieFaceAfterDrag && !ToolOpen() &&
       signal==MovieSignal.Playing && now>=movieNoWalkUntil && movieSources!=null &&

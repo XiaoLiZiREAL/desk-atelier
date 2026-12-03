@@ -39,6 +39,7 @@ namespace DeskMate
         BitmapSource[] perchPoses,perchStillPoses,perchLoungePoses,perchSwingPoses;
         string perchPoseArt;
         BitmapSource[] homePerchEntry;
+        bool beachPerchSideAvailable;
         long homePerchAt;
         WinEventProc perchCallback;
         DispatcherTimer perchTimer;
@@ -50,7 +51,10 @@ namespace DeskMate
             protected override void OnRender(DrawingContext dc)
             {
                 var pen=new Pen(Ui.Color("#668AC1"),2){DashStyle=DashStyles.Dash};
-                dc.DrawLine(pen,new Point(5,Height-3),new Point(Width-5,Height-3));
+                var outline=new Pen(Ui.Color("#F9FCFF"),4){DashStyle=DashStyles.Dash};
+                var from=new Point(5,Height-3);var to=new Point(Width-5,Height-3);
+                dc.DrawLine(outline,from,to);
+                dc.DrawLine(pen,from,to);
             }
         }
 
@@ -59,7 +63,7 @@ namespace DeskMate
             perchBadge=new WindowPerchMarker{IsHitTestVisible=false,Width=64,Height=24,
                 HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Bottom,
                 Visibility=Visibility.Collapsed};
-            panel.Children.Insert(panel.Children.IndexOf(sprite),perchBadge);
+            panel.Children.Insert(panel.Children.IndexOf(sprite)+1,perchBadge);
             perchTimer=new DispatcherTimer(DispatcherPriority.Input){Interval=TimeSpan.FromMilliseconds(50)};
             perchTimer.Tick+=delegate{UpdatePerch();};
         }
@@ -69,6 +73,23 @@ namespace DeskMate
             if(perchBadge==null)return;
             var visibility=show?Visibility.Visible:Visibility.Collapsed;
             perchBadge.Width=Math.Max(34,sprite.Width*.57);
+            if(show)
+            {
+                NativeRect pos;
+                IntPtr previous=PerchPhysicalCoordinates();
+                try
+                {
+                    if(GetWindowRect(handle,out pos) && pos.Bottom>pos.Top)
+                    {
+                        double y=(lastDropEdgeY-pos.Top)*Height/(pos.Bottom-pos.Top);
+                        // The guide follows the actual top edge in the visible
+                        // part of the drag HWND; it never takes mouse input.
+                        double bottom=Math.Max(0,Math.Min(Height-perchBadge.Height,Height-y-3));
+                        perchBadge.Margin=new Thickness(0,0,0,bottom);
+                    }
+                }
+                finally{RestorePerchDpi(previous);}
+            }
             if(perchBadge.Visibility!=visibility)perchBadge.Visibility=visibility;
         }
 
@@ -79,11 +100,19 @@ namespace DeskMate
             if(poses==null)return false;
             perchPoses=poses;
             perchStillPoses=LoadPerchAtlas("window-rest-"+currentArtId+".png",6);
-            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",IsKuroneko?12:IsKuronekoHome?HomeSeatMotion.LoungeCount:28);
+            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",IsKuroneko?12:IsKuronekoHome?HomeSeatMotion.LoungeCount:ChitogeWardrobe.IsBeach(currentArtId)?BeachWindowMotion.LoungeCount:ChitogeWardrobe.RoleOf(currentArtId)=="chitoge"?20:28);
+            beachPerchSideAvailable=perchLoungePoses!=null;
+            if(ChitogeWardrobe.IsBeach(currentArtId) && !beachPerchSideAvailable){
+                var stretch=LoadPerchAtlas("window-stretch-"+currentArtId+".png",8);
+                if(stretch!=null){
+                    perchLoungePoses=new BitmapSource[BeachWindowMotion.LoungeCount];
+                    Array.Copy(stretch,0,perchLoungePoses,BeachWindowMotion.SideCount,stretch.Length);
+                }
+            }
             if(IsKuroneko && perchLoungePoses==null)
                 perchLoungePoses=LoadPerchAtlas("window-lounge-kuroneko.png",6);
             perchSwingPoses=currentArtId=="steve"?null:LoadPerchAtlas("window-swing-"+currentArtId+".png",IsKuronekoHome?HomeSeatMotion.SwingCount:IsKuroneko?8:WindowSeatRoutine.SwingPoseCount);
-            homePerchEntry=IsKuronekoHome?LoadPerchAtlas("window-sit-entry-kuroneko-home.png",8):null;
+            homePerchEntry=(IsKuronekoHome || ChitogeWardrobe.RoleOf(currentArtId)=="chitoge")?LoadPerchAtlas("window-sit-entry-"+currentArtId+".png",8):null;
             perchPoseArt=currentArtId;
             return true;
         }
@@ -178,11 +207,36 @@ namespace DeskMate
         struct PerchDrop
         {
             internal IntPtr Target;
-            internal int Offset;
+            internal int Offset, EdgeY;
             internal uint Process, Thread;
         }
         long lastDropProbe=-1000;
         bool lastDropAvailable;
+        int lastDropEdgeY;
+        double dragPaintedBottom=.92;
+
+        void MeasurePerchDragContact()
+        {
+            // Keep one stable contact for the drag. Lift/step transitions must not
+            // make the snap zone jump frame to frame as the feet move.
+            BitmapSource frame=carriedPose;
+            if(frame==null && frames!=null && frames.Length>Idle &&
+                frames[Idle]!=null && frames[Idle].Length>0)frame=frames[Idle][0];
+            dragPaintedBottom=.92;
+            if(frame==null)return;
+            var pixels=PetSprite.Readable(frame);
+            int w=pixels.PixelWidth,h=pixels.PixelHeight;
+            if(w<3 || h<1 || w>2048 || h>2048)return;
+            int start=h/2,stride=w*4;
+            var alpha=new byte[(h-start)*stride];
+            pixels.CopyPixels(new Int32Rect(0,start,w,h-start),alpha,stride,0);
+            for(int y=h-1;y>=start;y--)
+            {
+                int ink=0,row=(y-start)*stride;
+                for(int x=0;x<w;x++)
+                    if(alpha[row+x*4+3]>=64 && ++ink==3){dragPaintedBottom=(y+1)/(double)h;return;}
+            }
+        }
 
         bool FindPerchDrop(out PerchDrop result)
         {
@@ -192,7 +246,9 @@ namespace DeskMate
             var own=PerchBounds(nativePet);
             if(own.Width<=0 || own.Height<=0 || Height<=0)return false;
             int dropX=own.Left+own.Width/2;
-            int halo=(int)Math.Ceiling(24*own.Height/Height)+16;
+            double dpi=own.Height/Height;
+            int contactY=WindowPerchGeometry.DragContactY(own,PerchHeadGutter(own),dragPaintedBottom);
+            int halo=(int)Math.Ceiling((WindowPerchGeometry.DragSnapHaloDip+16)*dpi);
             var above=new List<PerchRect>();
             var seen=new HashSet<IntPtr>();
             long nearest=long.MaxValue;
@@ -204,14 +260,14 @@ namespace DeskMate
                 if(candidate==handle || !IsWindowVisible(candidate) || IsIconic(candidate))continue;
                 NativeRect rough;
                 if(!GetWindowRect(candidate,out rough) || rough.Left>dropX+own.Width || rough.Right<=dropX-own.Width ||
-                    rough.Top>own.Bottom+halo || rough.Bottom<own.Bottom-halo)continue;
+                    rough.Top>contactY+halo || rough.Bottom<contactY-halo)continue;
                 PerchRect host;
                 if(IsPerchCloaked(candidate) || !TryReadWindowBounds(candidate,out host))continue;
                 uint process,thread;
                 double fraction;
-                long distance=WindowPerchGeometry.DropDistance(host,own);
+                long distance=WindowPerchGeometry.DropDistance(host,contactY);
                 if(distance<nearest && IsPerchCandidate(candidate,out process,out thread) &&
-                    WindowPerchGeometry.TryDropFraction(host,own,own.Height/Height,out fraction))
+                    WindowPerchGeometry.TryDragDropFraction(host,own,contactY,dpi,out fraction))
                 {
                     IntPtr display=MonitorFromPoint(new NativePoint{X=dropX,Y=host.Top},2);
                     PerchRect work;int x,y;
@@ -220,7 +276,7 @@ namespace DeskMate
                         WindowPerchGeometry.EdgeIsExposed(host,dropX,x+own.Width/2,above))
                     {
                         nearest=distance;
-                        result=new PerchDrop{Target=candidate,Process=process,Thread=thread,Offset=x+own.Width/2-host.Left};
+                        result=new PerchDrop{Target=candidate,Process=process,Thread=thread,Offset=x+own.Width/2-host.Left,EdgeY=host.Top};
                         if(distance==0)break;
                     }
                 }
@@ -231,12 +287,12 @@ namespace DeskMate
 
         bool TryPerchDrop(bool attach)
         {
-            if(!WindowPerchMotion.Supports(currentArtId) || handle==IntPtr.Zero || disposed)return false;
+            if(StaticBeach || beachChangeAt>=0 || !WindowPerchMotion.Supports(currentArtId) || handle==IntPtr.Zero || disposed)return false;
             long now=clock.ElapsedMilliseconds;
             if(!attach && now-lastDropProbe<35)return lastDropAvailable;
             PerchDrop drop;
             IntPtr previous=PerchPhysicalCoordinates();
-            try{lastDropAvailable=FindPerchDrop(out drop);lastDropProbe=now;}
+            try{lastDropAvailable=FindPerchDrop(out drop);lastDropProbe=now;lastDropEdgeY=drop.EdgeY;}
             finally{RestorePerchDpi(previous);}
             if(!lastDropAvailable)return false;
             if(!attach)return true;
@@ -247,7 +303,7 @@ namespace DeskMate
             perchFocusGrace.Reset();perchRectGrace.Reset();pendingClickAt=0;
             homePerchAt=clock.ElapsedMilliseconds;
             windowSeatRoutine=new WindowSeatRoutine(currentArtId,random.Next(),clock.ElapsedMilliseconds,perchLoungePoses!=null,perchSwingPoses!=null,
-                IsKuroneko && perchLoungePoses!=null && perchLoungePoses.Length==12);
+                IsKuroneko && perchLoungePoses!=null && perchLoungePoses.Length==12,beachPerchSideAvailable);
             EndVisit();ForgetPerformance();StopSongMovement();
             perchCallback=OnPerchEvent;
             // Watch only this window's process/thread and ignore all non-window events.
@@ -379,7 +435,7 @@ namespace DeskMate
             if(bubble.Visibility!=Visibility.Collapsed)bubble.Visibility=Visibility.Collapsed;
             if(parkedProp.Visibility!=Visibility.Collapsed)parkedProp.Visibility=Visibility.Collapsed;
             if(parkedMusicGuitar.Visibility!=Visibility.Collapsed)parkedMusicGuitar.Visibility=Visibility.Collapsed;
-            if(IsKuronekoHome && homePerchEntry!=null && !app.Data.Quiet && now-homePerchAt<8*KuronekoWardrobe.PerchStepMs){
+            if(homePerchEntry!=null && !app.Data.Quiet && now-homePerchAt<8*KuronekoWardrobe.PerchStepMs){
                 ShowPose(homePerchEntry[Math.Max(0,(int)((now-homePerchAt)/KuronekoWardrobe.PerchStepMs))]);return;
             }
             if(RenderKuronekoNote(now))return;
@@ -421,7 +477,8 @@ namespace DeskMate
         void LeaveWindowPerch() { ClearWindowPerch(true); }
         void RequestPerchExit()
         {
-            var exit=IsKuronekoHome && perchAligned?LoadPerchAtlas("window-sit-exit-kuroneko-home.png",8):null;
+            string exitingArt=currentArtId;
+            var exit=(IsKuronekoHome || ChitogeWardrobe.RoleOf(exitingArt)=="chitoge") && perchAligned?LoadPerchAtlas("window-sit-exit-"+exitingArt+".png",8):null;
             if(exit==null || app.Data.Quiet){LeaveWindowPerch();return;}
             var window=perchTarget;
             if(homePerchExitAt>0)return;
@@ -429,7 +486,7 @@ namespace DeskMate
             var animation=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(KuronekoWardrobe.PerchStepMs)};
             int cel=0;
             animation.Tick+=delegate{
-                if(disposed || !IsKuronekoHome || perchTarget!=window || pressing || dragging || !IsWindow(window)){
+                if(disposed || currentArtId!=exitingArt || perchTarget!=window || pressing || dragging || !IsWindow(window)){
                     animation.Stop();homePerchExitAt=0;
                     if(!disposed && perchTarget==window)LeaveWindowPerch();
                 }else if(++cel>=exit.Length){animation.Stop();homePerchExitAt=0;LeaveWindowPerch();}

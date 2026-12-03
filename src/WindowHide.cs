@@ -105,7 +105,8 @@ namespace DeskMate
 
 		private bool TryStartWindowHide(long now)
 		{
-			if (!WindowHideMotion.Role(currentArtId))
+			if (!WindowHideMotion.Role(currentArtId) || StaticBeach || beachChangeAt>=0 ||
+                (ChitogeWardrobe.IsBeach(currentArtId) && !Studio.HasBeachAsset("window-hide-"+currentArtId+"-crouch.png")))
 			{
 				return false;
 			}
@@ -255,7 +256,9 @@ namespace DeskMate
 			int num5 = num4 - s.SpriteDy;
 			int num6 = (s.RightSide ? (num + (int)((double)s.SpriteW * 0.03) - s.SpriteDx) : (num - s.SpriteW - (int)((double)s.SpriteW * 0.03) - s.SpriteDx));
 			int num7 = (s.RightSide ? (num - s.SpriteW - 3 - s.SpriteDx) : (num + 3 - s.SpriteDx));
-			int peek = (s.RightSide ? (num - (int)((double)s.SpriteW * 0.6) - s.SpriteDx) : (num - (int)((double)s.SpriteW * 0.4) - s.SpriteDx));
+			double exposure=ChitogeWardrobe.IsBeach(currentArtId)?.525:.40;
+            int peek=s.RightSide?num-(int)(s.SpriteW*(1-exposure))-s.SpriteDx:
+                num-(int)(s.SpriteW*exposure)-s.SpriteDx;
 			if (!WindowHideMotion.Fit(num6, num5, s.Width, s.Height, s.Work) || !WindowHideMotion.Fit(num7, num5, s.Width, s.Height, s.Work))
 			{
 				return false;
@@ -360,6 +363,8 @@ namespace DeskMate
 					hideBeat = WindowHideMotion.Search(num - hideScene.EnterTravel.Entry, hideScene.Art);
 					a2 = WindowHideMotion.Between(hideScene.Hidden, hideScene.Peek, hideBeat.Progress);
 					a3 = hideScene.Y;
+                    if(ChitogeWardrobe.IsBeach(hideScene.Art))
+                        a3-=WindowHideMotion.BeachPeekRaise(hideBeat.Progress,hideScene.SpriteH);
 					num4 = ((!hideScene.RightSide) ? 1 : (-1));
 				}
 				int num5 = (int)Math.Round(a2);
@@ -440,7 +445,7 @@ namespace DeskMate
 			}
 			this.hideScene = null;
 			sprite.Clip = null;
-			sprite.SetCharacterAlphaHit(character=="kuroneko");
+			sprite.SetCharacterAlphaHit(character=="kuroneko" || BeachMotionReady(currentArtId));
 			if (returnHome && handle != IntPtr.Zero && !disposed)
 			{
 				IntPtr previous = PerchPhysicalCoordinates();
@@ -466,10 +471,38 @@ namespace DeskMate
 			}
 		}
 
+        private BitmapSource[][] LoadBeachHideCels(string role)
+        {
+            string file="window-hide-"+role+"-crouch.png";
+            if (!Studio.HasBeachAsset(file) || currentArtId!=role)return null;
+            var src=LoadArt(ChitogeWardrobe.Role);
+            if(src==null || src.Length<11)return null;
+            var crouch=Ui.Bitmap(app.Asset(file));
+            if(crouch.PixelWidth!=192 || crouch.PixelHeight!=208)return null;
+            var mirrored=new TransformedBitmap(crouch,new ScaleTransform(-1,1));mirrored.Freeze();
+            var result=new BitmapSource[2][];
+            for(int direction=0;direction<2;direction++)
+            {
+                var dst=new BitmapSource[48];result[direction]=dst;
+                var walking=src[direction==0?Right:Leftward];
+                var standing=src[Idle][0];
+                var peek=direction==0?(BitmapSource)crouch:mirrored;
+                for(int i=0;i<48;i++)dst[i]=standing;
+                for(int i=36;i<44;i++)dst[i]=walking[i-36];
+                dst[44]=walking[3];dst[45]=walking[4];
+                dst[46]=dst[47]=direction==0?(BitmapSource)mirrored:crouch;
+                for(int i=24;i<=35;i++)dst[i]=peek;
+                for(int i=17;i<=20;i++)dst[i]=peek;
+                dst[21]=walking[0];dst[22]=walking[5];dst[23]=walking[6];
+            }
+            return result;
+        }
+
 		private BitmapSource[][] LoadHideCels(string role)
 		{
 			try
 			{
+                if(ChitogeWardrobe.IsBeach(role))return LoadBeachHideCels(role);
 				BitmapSource[][] array = new BitmapSource[2][]
 				{
 					new BitmapSource[48],

@@ -30,7 +30,8 @@ namespace DeskMate
         long planeLast,planeActAt=-1,planeRestAt,planeOpenedAt;
         bool planeDragging,planeReleasing,planeReturned,planeResting,planeReady;
         bool PaperPlaneActive {get{return planeLayer!=null;}}
-        bool SupportsPaperPlane {get{return PaperPlaneAct.For(currentArtId)!=null;}}
+        bool SupportsPaperPlane {get{return !StaticBeach && PaperPlaneAct.For(currentArtId)!=null &&
+            (!ChitogeWardrobe.IsBeach(currentArtId) || Studio.HasBeachAsset(currentArtId+"-paper-plane.png"));}}
         bool MayPlayPlane {get{return SupportsPaperPlane && IsVisible && !manuallyHidden && !fullscreenHidden &&
             !app.Data.Quiet && !app.FocusActive && !MusicPlaying && perchTarget==IntPtr.Zero && visitor==null &&
             !PerformingPaper && !dragging && !KuronekoToolsOpen() && !disposed;}}

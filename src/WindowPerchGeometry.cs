@@ -47,14 +47,32 @@ namespace DeskMate
 
         internal static bool TryDropFraction(PerchRect window,PerchRect pet,double pixelsPerDip,out double fraction)
         {
+            return TryDropFraction(window,pet,pet.Bottom,pixelsPerDip,24,out fraction);
+        }
+
+        internal const int DragSnapHaloDip = 30;
+        internal static bool TryDragDropFraction(PerchRect window,PerchRect pet,int contactY,double pixelsPerDip,out double fraction)
+        {
+            return TryDropFraction(window,pet,contactY,pixelsPerDip,DragSnapHaloDip,out fraction);
+        }
+
+        static bool TryDropFraction(PerchRect window,PerchRect pet,int contactY,double pixelsPerDip,int toleranceDip,out double fraction)
+        {
             fraction=0;
             if(window.Width<=0 || pet.Width<=0 || pet.Height<=0 || !ValidScale(pixelsPerDip))return false;
             int x=pet.Left+pet.Width/2;
-            int halo=(int)Math.Ceiling(24*pixelsPerDip);
+            int halo=(int)Math.Ceiling(toleranceDip*pixelsPerDip);
             int inset=Inset(pet,pixelsPerDip);
-            if(x<window.Left+inset || x>window.Right-inset || Math.Abs((long)pet.Bottom-window.Top)>halo)return false;
+            if(x<window.Left+inset || x>window.Right-inset || DropDistance(window,contactY)>halo)return false;
             fraction=(x-window.Left)/(double)window.Width;
             return true;
+        }
+
+        internal static int DragContactY(PerchRect pet,int transparentHead,double paintedBottom)
+        {
+            int gutter=Math.Max(0,Math.Min(pet.Height,transparentHead));
+            double bottom=double.IsNaN(paintedBottom)?.92:Math.Max(0,Math.Min(1,paintedBottom));
+            return pet.Top+gutter+(int)Math.Round((pet.Height-gutter)*bottom);
         }
 
         internal static bool TryAlign(PerchRect window, PerchRect pet, PerchRect work, double fraction, double pixelsPerDip,int headGutter, out int x,out int y)
@@ -122,7 +140,12 @@ namespace DeskMate
 
         internal static long DropDistance(PerchRect window,PerchRect pet)
         {
-            return Math.Abs((long)window.Top-pet.Bottom);
+            return DropDistance(window,pet.Bottom);
+        }
+
+        internal static long DropDistance(PerchRect window,int contactY)
+        {
+            return Math.Abs((long)window.Top-contactY);
         }
 
         internal static int HostAnchorX(PerchRect window,double offsetDip,double pixelsPerDip)

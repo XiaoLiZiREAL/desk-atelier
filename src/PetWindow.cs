@@ -33,12 +33,13 @@ namespace DeskMate
         private Drawing.Icon trayIcon;
         private IntPtr handle;
         private Forms.ToolStripMenuItem visibilityItem, quietItem, topItem, musicItem;
-        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem, gothicItem, homeItem, paperPlaneItem;
+        private Forms.ToolStripMenuItem outfitItem, uniformItem, stageItem, gothicItem, homeItem, chitogeUniformItem, chitogeBeachItem, paperPlaneItem;
         const string UniformLabel="月之森制服", StageLabel="红贝雷帽演出服", GothicLabel="哥特服", HomeLabel="居家运动服";
         private bool manuallyHidden, fullscreenHidden, pressing, dragging, disposed;
         private NativePoint pressPoint, pressWindow;
         private long effectUntil, speechUntil, ambientAt, shellCheckAt, pendingClickAt, nearbySince;
         private long shownSince;
+        int beachGazeDirection=-1;
         private int row, currentRow = -1, currentFrame = -1;
         private string character, currentArtId;
         private double scale;
@@ -145,7 +146,6 @@ namespace DeskMate
             typingItem=AddTray("陪你打字",delegate{SetTypingCompanion(typingItem.Checked);});
             typingItem.CheckOnClick=true;
             movieStatusItem=AddTray(MovieWebStatus(),delegate{});movieStatusItem.Enabled=false;
-            AddTray("手动陪看／暂停",ToggleManualMovie);
             AddBedtimeTray();
             AddTray("便签",delegate{app.Open("notes");});
             AddTray("礼物",delegate{app.Open("gift");});
@@ -157,6 +157,9 @@ namespace DeskMate
             gothicItem=new Forms.ToolStripMenuItem(GothicLabel,null,delegate{app.WearOutfit("kuroneko","gothic");});
             homeItem=new Forms.ToolStripMenuItem(HomeLabel,null,delegate{app.WearOutfit("kuroneko","home");});
             outfitItem.DropDownItems.Add(gothicItem);outfitItem.DropDownItems.Add(homeItem);
+            chitogeUniformItem=new Forms.ToolStripMenuItem(ChitogeWardrobe.UniformLabel,null,delegate{app.WearOutfit(ChitogeWardrobe.Role,ChitogeWardrobe.Uniform);});
+            chitogeBeachItem=new Forms.ToolStripMenuItem(ChitogeWardrobe.BeachLabel,null,delegate{app.WearOutfit(ChitogeWardrobe.Role,ChitogeWardrobe.Beach);});
+            outfitItem.DropDownItems.Add(chitogeUniformItem);outfitItem.DropDownItems.Add(chitogeBeachItem);
             menu.Items.Add(new Forms.ToolStripSeparator());
             AddTray("伙伴设置",delegate{app.Open("settings");});
             var display=new Forms.ToolStripMenuItem("桌面");menu.Items.Add(display);
@@ -211,6 +214,9 @@ namespace DeskMate
                 if(character=="kuroneko"){
                     AddOutfitChoice(popup,"gothic",GothicLabel);
                     AddOutfitChoice(popup,"home",HomeLabel);
+                }else if(character==ChitogeWardrobe.Role){
+                    AddOutfitChoice(popup,ChitogeWardrobe.Uniform,ChitogeWardrobe.UniformLabel);
+                    AddOutfitChoice(popup,ChitogeWardrobe.Beach,ChitogeWardrobe.BeachLabel);
                 }else{
                     AddOutfitChoice(popup,"uniform",UniformLabel);
                     AddOutfitChoice(popup,"stage",StageLabel);
@@ -238,8 +244,7 @@ namespace DeskMate
                 RoutedEventHandler changed=delegate{SetWatchMovies(movies.IsChecked);movieItem.Checked=movies.IsChecked;};
                 movies.Checked+=changed;movies.Unchecked+=changed;
                 var movieStatus=AddOverlay(popup,MovieWebStatus(),"\uE946",null);movieStatus.IsEnabled=false;
-                AddOverlay(popup,"手动陪看／暂停","\uE768",ToggleManualMovie);
-                if(ShowingMovie || movieManual)AddOverlay(popup,"结束本次陪看","\uE711",delegate{
+                if(ShowingMovie)AddOverlay(popup,"结束本次陪看","\uE711",delegate{
                     CancelWatchMovie();movieCooldown=clock.ElapsedMilliseconds+10000;DrawFrame(Idle,0);});
             }
             AddBedtimeMenu(popup);
@@ -287,6 +292,9 @@ namespace DeskMate
             movieItem.Checked=app.Data.WatchMoviesEnabled;movieItem.Visible=CanWatchMovie;movieStatusItem.Visible=CanWatchMovie;movieStatusItem.Text=MovieWebStatus();
             outfitItem.Visible=app.CanWearOutfits(character);
             uniformItem.Visible=stageItem.Visible=character=="mutsumi";
+            chitogeUniformItem.Visible=chitogeBeachItem.Visible=character==ChitogeWardrobe.Role && app.CanWearOutfits(character);
+            chitogeBeachItem.Checked=app.WornOutfit(character)==ChitogeWardrobe.Beach;
+            chitogeUniformItem.Checked=!chitogeBeachItem.Checked;
             gothicItem.Visible=homeItem.Visible=character=="kuroneko" && app.HasKuronekoHomeOutfit;
             gothicItem.Checked=app.Data.KuronekoOutfit!="home";homeItem.Checked=!gothicItem.Checked;
             paperPlaneItem.Visible=SupportsPaperPlane && perchTarget==IntPtr.Zero;
@@ -322,9 +330,7 @@ namespace DeskMate
         public void Sync()
         {
             Topmost = perchAligned || app.Data.AlwaysOnTop;
-            var newScale = app.Data.PetScale;
-            if (double.IsNaN(newScale) || double.IsInfinity(newScale)) newScale = 1;
-            newScale = Math.Max(.6, Math.Min(2.0, newScale));
+            var newScale = app.CompanionScaleFor(app.Data.Character);
             if (scale != newScale)
             {
                 StopBedtime(false);
@@ -358,15 +364,16 @@ namespace DeskMate
                 EndVisit();
                 StopSongMovement();
                 if(pressing || dragging){pressing=dragging=false;sprite.ReleaseMouseCapture();}
-                pendingClickAt=nearbySince=0;
+                pendingClickAt=nearbySince=0;beachGazeDirection=-1;
                 ForgetPerformance();
                 ReleaseCharacterActions(currentArtId);
                 ResetKuroneko();
                 if (currentArtId != null && currentArtId != "rem" && currentArtId != "kurisu") art.Remove(currentArtId);
                 ClearTypingPose();
+                beachChangeAt=-1;beachPressed=false;ResetBeachBasket(clock.ElapsedMilliseconds);
                 character = wanted;
                 currentArtId=wantedArt;
-                sprite.SetCharacterAlphaHit(character=="kuroneko");
+                sprite.SetCharacterAlphaHit(character=="kuroneko" || BeachMotionReady(currentArtId));
                 sprite.ToolTip=IsKuroneko?"单击黑猫的发饰、领口、袖口或手 · 坐在窗沿时可以点击鞋尖":"轻点打招呼 · 拖动换位置 · 右键或双击选工具";
                 frames = LoadArt(wanted);
                 currentFrame = currentRow = -1;
@@ -404,6 +411,8 @@ namespace DeskMate
             key=app.CharacterArtId(key);
             BitmapSource[][] result;
             if (art.TryGetValue(key, out result)) return result;
+            if(Studio.HasChitogeBeachPreview && ChitogeWardrobe.IsBeach(key) && !BeachMotionReady(key))
+                return art[key]=BeachStill(key);
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
@@ -486,12 +495,13 @@ namespace DeskMate
             pressWindow.Y = r.Top;
             dragging = false;
             pressing = sprite.CaptureMouse();
+            beachPressed=pressing && BeachPreviewHit(e);
             if(IsKuroneko){if(pressing)kuronekoClicks.Begin(part);else kuronekoClicks.Cancel();}
         }
 
         private void OnMove(object sender, MouseEventArgs e)
         {
-            if (!pressing) return;
+            if (!pressing || beachChangeAt>=0) return;
             NativePoint p;
             if (!GetCursorPos(out p)) return;
             UpdateDrag(p.X-pressPoint.X,p.Y-pressPoint.Y);
@@ -508,12 +518,14 @@ namespace DeskMate
                 lastDropAvailable=false;
                 EndVisit();
                 dragging=true;
+                SuspendBeachBasket(clock.ElapsedMilliseconds);
                 InterruptMovieWalkForDrag();
                 BeginDragMotion();
+                MeasurePerchDragContact();
                 InterruptPerformance();
                 pendingClickAt=0;bubble.Visibility=Visibility.Collapsed;
             }
-            UpdateDragMotion(dx);
+            UpdateDragMotion(dx,dy);
             Position(pressWindow.X + dx, pressWindow.Y + dy);
             PerchBadge(TryPerchDrop(false));
         }
@@ -528,6 +540,13 @@ namespace DeskMate
             kuronekoOwnRelease=true;
             try{sprite.ReleaseMouseCapture();}finally{kuronekoOwnRelease=false;}
             bool special=false;
+            bool beachToggle=!moved && beachPressed && HasBeachPreview && beachChangeAt<0;
+            beachPressed=false;
+            if(beachToggle){StartBeachChange(clock.ElapsedMilliseconds);e.Handled=true;return;}
+            if(StaticBeach || beachChangeAt>=0){
+                if(moved){PerchBadge(false);carriedPose=null;FinishDragMotion();}
+                pendingClickAt=0;e.Handled=true;return;
+            }
             if(IsKuroneko && !moved)
             {
                 special=kuronekoClicks.End(FindKuronekoHit(e.GetPosition(sprite)),clock.ElapsedMilliseconds,Forms.SystemInformation.DoubleClickTime,
@@ -539,6 +558,7 @@ namespace DeskMate
                 PerchBadge(false);
                 FinishMovieDrag(clock.ElapsedMilliseconds);
                 if(!TryPerchDrop(true))FinishDragMotion();
+                else { carriedPose=null;ClearBridge(); }
             }
             else if(!perchAligned && !special && !deskScenePress)pendingClickAt = clock.ElapsedMilliseconds + Forms.SystemInformation.DoubleClickTime;
             e.Handled = true;
@@ -615,7 +635,13 @@ namespace DeskMate
                 }
                 if (IsVisible && !pressing && !WalkingToMovie) ClampCurrent();
             }
+            if(StaticBeach || beachChangeAt>=0){
+                var step=TimeSpan.FromMilliseconds(34);
+                if(timer.Interval!=step)timer.Interval=step;
+                TickBeachPreview(now);return;
+            }
             if(TickBedtime(now)) {
+                SuspendBeachBasket(now);
                 var step=TimeSpan.FromMilliseconds(BedtimeHasMotion?17:80);
                 if(timer.Interval!=step)timer.Interval=step;
                 return;
@@ -627,8 +653,12 @@ namespace DeskMate
             SyncTypingInput(now);
             if(typingShowing && !CanRenderTyping(now))ClearTypingPose();
             RefreshKaraokeOverlay();
-            if(TickWatchMovie(now)){ClearTypingPose();return;}
+            if(dragging){DrawDragMotion(now);return;}
+            if(TickWatchMovie(now)){SuspendBeachBasket(now);ClearTypingPose();return;}
             if (!IsVisible) { StopWindowHide(true);CancelCatCameo();ClearKuronekoMoment(); PresentFocusCompanion(now,false); EndDesktopScene(true); EndVisit(); ForgetPerformance();ambientAt=now+16000; nearbySince = 0; pendingClickAt = 0; return; }
+            if(HasBeachPreview && (app.Data.Quiet || !IsVisible || perchAligned || pressing && !beachPressed ||
+                dragging || app.FocusActive || MusicPlaying || PaperPlaneActive || visitor!=null || activePoses!=null ||
+                typingShowing || ShowingDesktopScene || hideScene!=null || ToolOpen()))SuspendBeachBasket(now);
             // The perch timer owns the sprite while seated. Ordinary idle and
             // transient prop animations must not fight over the same image.
             if(perchAligned){CancelCatCameo();return;}
@@ -639,12 +669,12 @@ namespace DeskMate
             parkedProp.Visibility=interrupted!=null && interrupted.Bridge=="guitarbridge" && (PlayingGuitarToMusic || MusicPaperGuitar)
                 ?Visibility.Hidden:Visibility.Visible;
             if(AdvanceBridge(now))return;
-            if(dragging && carriedPose!=null){ShowPose(carriedPose);return;}
             if (now >= speechUntil && bubble.Visibility == Visibility.Visible) bubble.Visibility = Visibility.Collapsed;
             if (pendingClickAt > 0 && now >= pendingClickAt)
             {
                 pendingClickAt = 0;
                 app.Interact("pet");
+                if(character=="chitoge" && !app.Data.Quiet && visitor==null && !app.FocusActive && !MusicPlaying)BeginPerformance("chitogetap",false);
             }
             if(visitor!=null && visitor.Independent && (app.Data.Quiet || (app.Music!=null && app.Music.Playing) || (lyricPlaying && lyricLine.Length>0) ||
                 (app.FocusActive && !app.FocusPaused)))EndIndependentVisit();
@@ -667,6 +697,8 @@ namespace DeskMate
                 if (!pressing && PlayingGuitarToMusic && TakeStandingGuitar("musicpickup")) return;
                 if (!pressing && AnimateKaraoke(now)) return;
                 if(ResumePerformance(now))return;
+                if(RenderBeachBasket(now,!pressing && !app.Data.Quiet && !app.FocusActive && !MusicPlaying &&
+                    !ToolOpen() && row==Idle))return;
                 if(!dragging && !pressing && !kuronekoClicks.HasPending && (TryStartWindowHide(now) || TryStartCatCameo(now) || TryStartDesktopScene(now)))return;
                 if (!MusicPlaying && now >= ambientAt && !pressing && !kuronekoClicks.HasPending) {Ambient();if(activePoses!=null || visitor!=null)return;}
                 if (row == Idle && !pressing && TryLook(now)) return;
@@ -690,7 +722,9 @@ namespace DeskMate
             if (frames.Length < 11) return false;
             NativePoint p;
             if (!GetCursorPos(out p) || !sprite.IsVisible) return false;
-            Point eye = sprite.PointToScreen(new Point(sprite.ActualWidth * .50, sprite.ActualHeight * .37));
+            bool beach = BeachMotionReady(currentArtId);
+            Point eye = sprite.PointToScreen(new Point(sprite.ActualWidth*(beach?BeachWindowMotion.EyeX(currentArtId):.50),
+                sprite.ActualHeight*(beach?BeachWindowMotion.EyeY(currentArtId):.37)));
             double dx = p.X - eye.X, dy = p.Y - eye.Y;
             if(IsKuroneko || IsKuronekoHome)
             {
@@ -704,11 +738,15 @@ namespace DeskMate
             }
             double distance = Math.Sqrt(dx * dx + dy * dy);
             if (distance < 24 || distance > Math.Max(105, sprite.ActualWidth * 1.45))
-            { nearbySince = 0; return false; }
+            { nearbySince = 0; beachGazeDirection=-1; return false; }
             if (nearbySince == 0) nearbySince = now;
             long dwell = now - nearbySince;
             if (dwell < 300 || dwell > 3300) return false;
             int angle = ((int)Math.Round(Math.Atan2(dx, -dy) * 8 / Math.PI) + 16) % 16;
+            if(beach){
+                angle=beachGazeDirection=BeachWindowMotion.GazeSector(dx,dy,beachGazeDirection);
+                if(angle<0)return false;
+            }
             DrawFrame(9 + angle / 8, angle % 8);
             return true;
         }
@@ -770,7 +808,7 @@ namespace DeskMate
             public DuetScene Duet;
             public long Since;
             public bool Independent;
-            public double Side;
+            public double Side,HostSpriteTop,GuestSpriteTop;
             public int Phase = -1;
         }
 
@@ -783,14 +821,16 @@ namespace DeskMate
             if (handle == IntPtr.Zero) return;
             NativeRect r;
             NativeMonitor mon = new NativeMonitor { Size = Marshal.SizeOf(typeof(NativeMonitor)) };
-            if (!GetWindowRect(handle, out r) || !GetMonitorInfo(MonitorFromWindow(handle, 2), ref mon)) return;
+            if (!GetWindowRect(handle, out r) || r.Left>=r.Right || !GetMonitorInfo(MonitorFromWindow(handle, 2), ref mon)) return;
             double center = (r.Left + r.Right) * .5;
             double side=center - mon.Work.Left > mon.Work.Right - center ? -1 : 1;
             var duet=independent?PrepareDuet(side):null;
             string guest=duet!=null?duet.Guest:character=="rem"?"kurisu":"rem";
+            double guestWidth=152*app.CompanionScaleFor(guest);
+            double guestHeight=guestWidth*208/192;
             var scene = new VisitScene {
                 Guest=guest,GuestArtId=app.CharacterArtId(guest),
-                Actor = new Image { Width = sprite.Width, Height = sprite.Height, Stretch = Stretch.Fill },
+                Actor = new Image { Width = guestWidth, Height = guestHeight, Stretch = Stretch.Fill },
                 Art = LoadArt(guest),Duet=duet,
                 GuestSteps=ActionFrames(guest,"turnstep"),HostSteps=duet!=null && character=="steve"?ActionFrames(character,"turnstep"):null,
                 HostTea=duet==null?ActionFrames(character,"tea"):null,GuestTea=duet==null?ActionFrames(guest,"tea"):null,
@@ -803,7 +843,9 @@ namespace DeskMate
             canvas.Children.Add(scene.Actor);
             if(duet!=null)canvas.Children.Add(duet.Prop);
             scene.Layer = new Window {
-                Width = sprite.Width * 2.8, Height = sprite.Height,
+                Width = Math.Min((mon.Work.Right-mon.Work.Left)*Width/(r.Right-r.Left),
+                    VisitLayout.LayerWidth(sprite.Width,guestWidth)),
+                Height = Math.Max(sprite.Height,guestHeight),
                 Background = Brushes.Transparent, Content = canvas, AllowsTransparency = true,
                 WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false,
                 ResizeMode = ResizeMode.NoResize, Topmost = Topmost, Focusable = false,
@@ -843,17 +885,21 @@ namespace DeskMate
             double cx = (host.Left + host.Right) * .5;
             int x = (int)Math.Round(cx - (scene.Side < 0 ? windowW - sprite.Width * .54 * pixelRatio : sprite.Width * .54 * pixelRatio));
             x = Math.Max(mon.Work.Left, Math.Min(x, mon.Work.Right - windowW));
-            int y = host.Bottom - windowH;
+            int y = host.Bottom - windowH + (int)Math.Round(VisitLayout.BottomExtension(sprite.Height,scene.Actor.Height)*pixelRatio);
+            scene.HostSpriteTop=(host.Bottom-y)/pixelRatio-sprite.Height;
+            scene.GuestSpriteTop=VisitLayout.GuestTop(scene.HostSpriteTop,sprite.Height,scene.Actor.Height);
+            Canvas.SetTop(scene.Actor,scene.GuestSpriteTop);
             if (layer.Left != x || layer.Top != y)
                 SetWindowPos(scene.Handle, IntPtr.Zero, x, y, 0, 0, 0x1 | 0x4 | 0x10);
             double hostCenter = (cx - x) / pixelRatio;
             double free = scene.Side < 0 ? hostCenter : windowW / pixelRatio - hostCenter;
-            double far = Math.Max(0, Math.Min(sprite.Width * 1.68, free - sprite.Width * .5));
-            double near = Math.Min(sprite.Width * .62, far * .82);
+            double pairWidth=VisitLayout.PairWidth(sprite.Width,scene.Actor.Width);
+            double far = Math.Max(0, Math.Min(pairWidth * 1.68, free - scene.Actor.Width * .5));
+            double near = Math.Min(pairWidth * .62, far * .82);
             if(scene.Duet!=null){UpdateDuet(scene,t,hostCenter,near,far);return;}
             double path = t < 3 ? 1 - Smooth(t / 3) : t > 11.1 ? Smooth((t - 11.1) / 3.2) : 0;
             double guestCenter = hostCenter + scene.Side * (near + (far - near) * path);
-            Canvas.SetLeft(scene.Actor, guestCenter - sprite.Width / 2);
+            Canvas.SetLeft(scene.Actor, guestCenter - scene.Actor.Width / 2);
             scene.Actor.Opacity = Math.Min(Smooth(t / .55), Smooth((14.3 - t) / .65));
             int phase = t < 3 ? 0 : t < 5 ? 1 : t < 10.2 ? 2 : t < 11.1 ? 3 : 4;
             if (phase != scene.Phase)

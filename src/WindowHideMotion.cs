@@ -53,6 +53,18 @@ namespace DeskMate
 
 		private static readonly int[] KuronekoReveal = new int[7] { 225, 335, 355, 375, 345, 305, 260 };
 
+		private static readonly int[] ChitogeReveal = new[]{190,170,220,240,315,315,255};
+        private static readonly Peek[] ChitogePeeks={new Peek(1550,450,600,375,.43,26,27,29,700),new Peek(4540,530,1550,550,.67,30,31,34,850),new Peek(8500,550,2050,420,1,31,32,34,900,true)};
+        internal static double BeachPeekRaise(double progress,int spriteHeight)
+        {
+            double p=Math.Max(0,Math.Min(1,(progress-.50)*2));
+            return Ease(p)*spriteHeight*.032;
+        }
+
+        private static readonly Peek[] BeachPeeks={
+            new Peek(1200,510,520,410,.64,25,26,28,600),
+            new Peek(3720,530,1170,550,.83,27,28,29,780),
+            new Peek(7250,610,2050,495,1,30,31,34,900,true)};
 		private static readonly int[] RemReveal = new int[7] { 140, 200, 260, 280, 390, 340, 240 };
 
 		private static readonly int[] KurisuReveal = new int[7] { 220, 165, 160, 190, 365, 280, 355 };
@@ -115,7 +127,7 @@ namespace DeskMate
 
 		internal static bool Role(string id)
 		{
-			switch (id)
+			switch (ChitogeWardrobe.RoleOf(id))
 			{
 			default:
 				return id == "mutsumi-stage";
@@ -123,6 +135,7 @@ namespace DeskMate
 			case "hitori":
 			case "rem":
 			case "kurisu":
+			case "chitoge":
 			case "mutsumi":
 				return true;
 			}
@@ -156,8 +169,9 @@ namespace DeskMate
 
 		private static int[] RevealFor(string id)
 		{
-			switch (id)
+			switch (ChitogeWardrobe.RoleOf(id))
 			{
+			case "chitoge": return ChitogeReveal;
 			case "rem":
 				return RemReveal;
 			case "kurisu":
@@ -194,7 +208,7 @@ namespace DeskMate
 			{
 				return 810;
 			}
-			switch (role)
+			switch (ChitogeWardrobe.RoleOf(role))
 			{
 			case "hitori":
 				return 690;
@@ -213,12 +227,13 @@ namespace DeskMate
 
 		internal static string FoundLine(string role)
 		{
-			switch (role)
+			switch (ChitogeWardrobe.RoleOf(role))
 			{
 			case "kuroneko":
 				return "哼，本来就是故意让你发现的。";
 			case "hitori":
 				return "诶、被找到了……";
+			case "chitoge": return "什、什么嘛，你还挺会找的。";
 			case "rem":
 				return "原来你还在这儿呀。";
 			case "kurisu":
@@ -367,8 +382,9 @@ namespace DeskMate
 		internal static HideBeat Search(long elapsed, string role)
 		{
 			bool flag = role == "hitori";
-			switch (role)
+			switch (ChitogeWardrobe.RoleOf(role))
 			{
+			case "chitoge": return RosterSearch(elapsed,ChitogeWardrobe.IsBeach(role)?BeachPeeks:ChitogePeeks);
 			case "rem":
 				return RosterSearch(elapsed, RemPeeks);
 			case "kurisu":

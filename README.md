@@ -6,9 +6,9 @@
 
 ## 下载便携版
 
-从发行页的 **Assets** 下载 Windows 便携 ZIP，解压到一个文件夹，双击 **窗边手记.exe**。首次启动会在桌面右下角看见蕾姆。右击小人打开 **伙伴设置**，可以换成牧濑红莉栖、史蒂夫、后藤独、若叶睦或黑猫。[下载最新发行版](https://github.com/XiaoLiZiREAL/desk-atelier/releases/latest)
+从发行页的 **Assets** 下载 Windows 便携 ZIP，解压到一个文件夹，双击 **窗边手记.exe**。首次启动会在桌面右下角看见蕾姆。右击小人打开 **伙伴设置**，可以换成牧濑红莉栖、史蒂夫、后藤独、若叶睦、黑猫或桐崎千棘。[下载最新发行版](https://github.com/XiaoLiZiREAL/desk-atelier/releases/latest)
 
-支持 Windows 10 1809 及以后版本和 Windows 11，需要 .NET Framework 4.8 或更新版本，无需 ChatGPT 账号。升级时先从托盘退出旧版，再启动新版。便签、角色设置和背包索引保存在 `%LOCALAPPDATA%\DeskAtelier`。
+支持 Windows 10 1809 及以后版本和 Windows 11，需要 .NET Framework 4.8 或更新版本，无需 ChatGPT 账号。升级时先从托盘退出旧版，再启动新版。从 1.15.0 起，便签、角色设置、背包索引和缓存都在程序旁边的 `DeskAtelier-Data`。如果不想使用 C 盘，请先把整个文件夹解压到其他盘再打开程序。从旧版升级前，退出旧版并把原来的存档复制进新版的 `DeskAtelier-Data`；新版本不会自动向旧版目录写入。分享软件时请发送原 ZIP，不要附带个人数据目录。
 
 ## 桌面工具
 

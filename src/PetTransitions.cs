@@ -13,7 +13,7 @@ namespace DeskMate
         const int BridgeFrameMs=90;
         BitmapSource[] bridgeFrames,mirroredSteps;
         string bridgeKind,mirroredRole;
-        int bridgeFrom,bridgeTo,previousDragX,dragDirection;
+        int bridgeFrom,bridgeTo;
         long bridgeSince;
         long pickupElapsed;
         bool musicGuitarParked;
@@ -166,46 +166,47 @@ namespace DeskMate
             new FormatConvertedBitmap(b,PixelFormats.Pbgra32,null,0).CopyPixels(right,stride,0);
             return left.SequenceEqual(right);
         }
+        readonly DragAxis dragAxis=new DragAxis();
+        long dragHopStarted;
+
         void BeginDragMotion()
         {
-            long now=clock.ElapsedMilliseconds;
-            var cup=independentPerformance && HoldingCup(now-performanceStart)?ActionFrames(character,"propbridge"):null;
-            carriedPose=independentPerformance?sprite.Source as BitmapSource:null;
-            ClearBridge();
-            var novel=(IsKuroneko || IsKuronekoHome) && (independentPerformance && (performance=="focus" || performance.StartsWith("project",StringComparison.Ordinal)))?
-                ActionFrames(character,"authorcarry"):null;
-            if(novel!=null)
-            {
-                carriedPose=novel[2];
-                BeginBridge("holdbook",novel,0,2);
-            }
-            else if(cup!=null)
-            {
-                carriedPose=cup[2];
-                BeginBridge("holdcup",cup,1,2);
-            }
-            previousDragX=0;dragDirection=0;
+            dragAxis.Reset();dragHopStarted=0;
+            carriedPose=null;ClearBridge();
+            nearbySince=0;beachGazeDirection=-1;
         }
-        void UpdateDragMotion(int dx)
+        void UpdateDragMotion(int dx,int dy)
         {
-            int direction=Math.Sign(dx-previousDragX);previousDragX=dx;
-            if(direction==0 && dragDirection!=0)return;
-            if(direction==0)direction=1;
-            if(dragDirection==direction)return;
-            dragDirection=direction;
-            row=direction<0?Leftward:Right;shownSince=clock.ElapsedMilliseconds;
-            if(carriedPose==null)BeginBridge("startstep",StepFrames(direction),0,3);
+            long now=clock.ElapsedMilliseconds;
+            if(dragAxis.Update(dx,dy,now,7*scale) && dragAxis.Pose==DragPose.Hop)dragHopStarted=now;
+            DrawDragMotion(now);
+        }
+        void DrawDragMotion(long now)
+        {
+            if(dragAxis.Pose==DragPose.Hop)
+            {
+                int length=Counts[Jump]*FrameMs[Jump];
+                long elapsed=Math.Max(0,now-dragHopStarted);
+                if(elapsed>=length && now-dragAxis.LastMovement>155){DrawFrame(Idle,0);return;}
+                DrawFrame(Jump,(int)(elapsed/FrameMs[Jump]%Counts[Jump]));
+                return;
+            }
+            if(now-dragAxis.LastMovement>155 || dragAxis.Pose==DragPose.Rest){DrawFrame(Idle,0);return;}
+            int walk=dragAxis.Pose==DragPose.Left?Leftward:Right;
+            DrawFrame(walk,dragAxis.WalkFrame%Counts[walk]);
         }
         void FinishDragMotion()
         {
-            bool carried=carriedPose!=null;
+            var pose=dragAxis.Pose;
+            dragAxis.Reset();
             carriedPose=null;ClearBridge();
             ClampCurrent();RememberPosition();
-            if(!carried && BeginBridge("stopstep",StepFrames(dragDirection),4,5))
+            if((pose==DragPose.Left || pose==DragPose.Right) && BeginBridge("stopstep",StepFrames(pose==DragPose.Left?-1:1),4,5))
             {
                 row=Idle;effectUntil=0;return;
             }
             if(!ResumePerformance(clock.ElapsedMilliseconds))SetEffect(Idle,0);
         }
+
     }
 }

@@ -12,7 +12,8 @@ namespace DeskMate
         readonly TypingRhythm typingRhythm = new TypingRhythm();
         BitmapSource[] typingArt;
         string typingArtId;
-        bool SupportsTyping { get { return TypingRhythm.AssetFor(currentArtId)!=null; } }
+        bool SupportsTyping { get { return !StaticBeach && TypingRhythm.AssetFor(currentArtId)!=null &&
+            (!ChitogeWardrobe.IsBeach(currentArtId) || Studio.HasBeachAsset(TypingRhythm.AssetFor(currentArtId))); } }
         bool typingRegistered, typingShowing;
         long typingRegistrationRetry;
         const uint RawHeaderOnly = 0x10000005;

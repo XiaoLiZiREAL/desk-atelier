@@ -67,6 +67,19 @@ namespace DeskMate
             Need(!Align(new PerchRect(300,1050,1100,1300),pet,work,.5,1,84,out x,out y),"perch cannot sit below working area");
             Need(WindowPerchMotion.Supports("mutsumi-stage") && WindowPerchMotion.Supports("steve") && !WindowPerchMotion.Supports("imported-pack"),"outfit and role eligibility is explicit");
             Need(WindowPerchGeometry.TryDropFraction(host,pet,1,out f),"drop attraction independent of selected artwork");
+            // Chitoge's actual held cel ends on row 153 of 208.
+            var beachAtEdge=new PerchRect(709,269,931,517);
+            var beachHost=new PerchRect(300,474,1100,900);
+            int contact=WindowPerchGeometry.DragContactY(beachAtEdge,84,153.0/208);
+            Need(contact==474,"beach contact excludes 43 pixels of transparent padding");
+            Need(!WindowPerchGeometry.TryDropFraction(beachHost,beachAtEdge,1,out f),"old hitbox misses the visible edge");
+            Need(WindowPerchGeometry.TryDragDropFraction(beachHost,beachAtEdge,contact,1,out f),"visible beach feet can perch without dragging above");
+            Need(WindowPerchGeometry.TryDragDropFraction(beachHost,beachAtEdge,contact-29,1,out f),"preview starts above or below the edge");
+            Need(WindowPerchGeometry.TryDragDropFraction(beachHost,beachAtEdge,contact+29,1,out f),"preview starts when approaching from below");
+            Need(!WindowPerchGeometry.TryDragDropFraction(beachHost,beachAtEdge,contact+31,1,out f),"does not latch when too far from edge");
+            Need(WindowPerchGeometry.TryDragDropFraction(leftHost,scaledPet,leftHost.Top+44,1.5,out f),"snap band scaled on another monitor");
+            Need(!WindowPerchGeometry.TryDragDropFraction(leftHost,scaledPet,leftHost.Top+46,1.5,out f),"DPI does not accept a far away cursor");
+            Need(!WindowPerchGeometry.TryDragDropFraction(beachHost,new PerchRect(170,269,392,517),contact,1,out f),"near-window corner rejection stays in effect");
             Need(WindowPerchGeometry.TryAlignEdge(host,pet,work,.50,1,84,164,out x,out y) && y+84+104==391,
                 "real seat contact is one pixel inside title-bar edge; legs overlap");
             Need(WindowPerchGeometry.TryAlignEdge(host,pet,work,1,1,84,164,out x,out y) && x+pet.Width<=host.Right-146,

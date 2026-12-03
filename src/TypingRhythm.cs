@@ -1,14 +1,14 @@
-namespace DeskMate
+﻿namespace DeskMate
 {
     // Keeps no key, device, window or text history. Only the most recent pulse is eligible.
     public sealed class TypingRhythm
     {
         public static string AssetFor(string artId)
         {
-            switch(artId)
+            switch(ChitogeWardrobe.RoleOf(artId))
             {
                 case "kuroneko": case "kuroneko-home": case "kurisu": case "rem":
-                case "hitori": case "mutsumi": case "mutsumi-stage": case "steve":
+                case "chitoge": case "hitori": case "mutsumi": case "mutsumi-stage": case "steve":
                     return artId+"-typing.png";
                 default: return null;
             }

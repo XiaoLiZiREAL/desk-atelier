@@ -125,9 +125,12 @@ namespace DeskMate
         {
             return new Point(from.X+(to.X-from.X)*p,from.Y+(to.Y-from.Y)*p-4*lift*p*(1-p));
         }
-        Point AtActor(double center,double frameX,double frameY,bool mirrored)
+        Point AtActor(VisitScene scene,bool host,double center,double frameX,double frameY,bool mirrored)
         {
-            return new Point(center+((mirrored?192-frameX:frameX)-96)*sprite.Width/192,frameY*sprite.Height/208);
+            double width=host?sprite.Width:scene.Actor.Width;
+            double height=host?sprite.Height:scene.Actor.Height;
+            double top=host?scene.HostSpriteTop:scene.GuestSpriteTop;
+            return new Point(VisitLayout.ActorX(center,width,frameX,mirrored),top+frameY*height/208);
         }
         static void PlaceProp(DuetScene d,Point center,double angle)
         {
@@ -166,7 +169,8 @@ namespace DeskMate
             var d=scene.Duet;
             // Hold the partners further apart than the seated tea scene so the shared item
             // is readable on the desktop and the two silhouettes never occlude the handoff.
-            near=Math.Min(sprite.Width*.84,far*.85);
+            double pairWidth=VisitLayout.PairWidth(sprite.Width,scene.Actor.Width);
+            near=Math.Min(pairWidth*.84,far*.85);
             double entry=1-Smooth(Fraction(t,0,1.8)),exit=Smooth(Fraction(t,11.2,14.3));
             double guestX=hostX+scene.Side*(near+(far-near)*(entry+exit));
             scene.Actor.Opacity=Math.Min(Smooth(t/.45),Smooth((14.3-t)/.55));
@@ -175,7 +179,7 @@ namespace DeskMate
             if(d.Pick){
                 bool steveHost=character=="steve";
                 double towardBocchi=steveHost?scene.Side:-scene.Side;
-                double stride=Math.Min(near*.23,sprite.Width*(steveHost?.12:.19));
+                double stride=Math.Min(near*.23,pairWidth*(steveHost?.12:.19));
                 double travel=Smooth(Fraction(t,3.65,4.55))*(1-Smooth(Fraction(t,9.95,10.85)));
                 double steveRest=steveHost?hostX:guestX;
                 double steveX=steveRest+towardBocchi*stride*travel;
@@ -184,7 +188,7 @@ namespace DeskMate
                 DrawPickExchange(scene,t,bocchiX,steveX,steveRest+towardBocchi*stride,steveHost,towardBocchi);
             }else if(d.MutsumiPhrase!=null)DrawGuitarRehearsal(scene,t);
             else DrawPaperExchange(scene,t,hostX,guestX);
-            Canvas.SetLeft(scene.Actor,guestX-sprite.Width*.5);
+            Canvas.SetLeft(scene.Actor,guestX-scene.Actor.Width*.5);
             if(walking)DuoPose(scene,false,StepFrame(scene,false,t<1.8?-scene.Side:scene.Side,t<1.8?t:t-11.2,t<1.8?1.8:3.1));
         }
         void DrawGuitarRehearsal(VisitScene scene,double t)
@@ -213,11 +217,11 @@ namespace DeskMate
                 DuoPose(scene,steveHost,StepFrame(scene,steveHost,t<4.55?towardBocchi:-towardBocchi,t<4.55?t-3.65:t-9.95,.9));
             else DuoPose(scene,steveHost,d.Steve[pose]);
 
-            Point released=AtActor(bocchiX,75,77,d.MirrorBocchi);
-            Point floor=AtActor(pickupX,96+towardBocchi*13,191,false);
-            Point firstBounce=AtActor(bocchiX,38,190,d.MirrorBocchi);
+            Point released=AtActor(scene,!steveHost,bocchiX,75,77,d.MirrorBocchi);
+            Point floor=AtActor(scene,steveHost,pickupX,96+towardBocchi*13,191,false);
+            Point firstBounce=AtActor(scene,!steveHost,bocchiX,38,190,d.MirrorBocchi);
             bool right=d.SteveFacesRight;
-            Point pickup=AtActor(pickupX,right?67:72,right?143:133,false);
+            Point pickup=AtActor(scene,steveHost,pickupX,right?67:72,right?143:133,false);
             if(t>=2.34 && t<2.77){
                 double p=Fraction(t,2.34,2.77);
                 var falling=Between(released,firstBounce,p,0);
@@ -233,12 +237,12 @@ namespace DeskMate
                 PlaceProp(d,Between(floor,pickup,Smooth(Fraction(t,4.78,5.12)),0),12);
             else if(t>=5.12 && t<6.60){
                 // These contact points are the projected hand pivots of the corresponding 1.8 frames.
-                Point hand=pose==2?pickup:pose==1?AtActor(steveX,right?86:60,right?132:123,false):
-                    pose==3?AtActor(steveX,right?85:63,right?132:124,false):AtActor(steveX,right?131:46,right?94:91,false);
+                Point hand=pose==2?pickup:pose==1?AtActor(scene,steveHost,steveX,right?86:60,right?132:123,false):
+                    pose==3?AtActor(scene,steveHost,steveX,right?85:63,right?132:124,false):AtActor(scene,steveHost,steveX,right?131:46,right?94:91,false);
                 PlaceProp(d,hand,-19);
             }else if(t>=6.60 && t<7.62){
-                var from=AtActor(steveX,right?131:46,right?94:91,false);
-                var returned=AtActor(bocchiX,92,194,d.MirrorBocchi);
+                var from=AtActor(scene,steveHost,steveX,right?131:46,right?94:91,false);
+                var returned=AtActor(scene,!steveHost,bocchiX,92,194,d.MirrorBocchi);
                 double p=Fraction(t,6.60,7.35);
                 PlaceProp(d,Between(from,returned,p,sprite.Height*.27),-19+p*320);
             }
@@ -257,15 +261,15 @@ namespace DeskMate
             DuoPose(scene,remHost,rem);
             // Join the loose sheet to the center of the paper in each adjacent hand-drawn
             // frame (rather than the actor's idle palm, which is extended further out).
-            Point remHand=AtActor(remX,98,110,false);
+            Point remHand=AtActor(scene,remHost,remX,98,110,false);
             if(t>=3.62 && t<4.53){
                 double p=Fraction(t,3.62,4.53);
-                var paper=Between(AtActor(labX,91,102,d.MirrorKurisu),remHand,p,sprite.Height*.17);
+                var paper=Between(AtActor(scene,!remHost,labX,91,102,d.MirrorKurisu),remHand,p,sprite.Height*.17);
                 PlaceProp(d,paper,Math.Sin(p*Math.PI*2)*24);
             }else if(t>=6.84 && t<7.68){
                 double p=Fraction(t,6.84,7.68);
-                Point receive=AtActor(labX,67,94,d.MirrorKurisu);
-                PlaceProp(d,Between(AtActor(remX,94,114,false),receive,p,sprite.Height*.10),Math.Sin(p*Math.PI)*-16);
+                Point receive=AtActor(scene,!remHost,labX,67,94,d.MirrorKurisu);
+                PlaceProp(d,Between(AtActor(scene,remHost,remX,94,114,false),receive,p,sprite.Height*.10),Math.Sin(p*Math.PI)*-16);
             }
         }
     }
