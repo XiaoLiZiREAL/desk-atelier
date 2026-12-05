@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -13,12 +13,12 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("窗边手记")]
 [assembly: AssemblyProduct("窗边手记 · Desk Atelier")]
 [assembly: AssemblyDescription("离线 Windows 桌面伙伴")]
-[assembly: AssemblyVersion("1.15.0.0")]
-[assembly: AssemblyFileVersion("1.15.0.0")]
+[assembly: AssemblyVersion("1.16.0.0")]
+[assembly: AssemblyFileVersion("1.16.0.0")]
 #if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.15.0-test")]
+[assembly: AssemblyInformationalVersion("1.16.0-test")]
 #else
-[assembly: AssemblyInformationalVersion("1.15.0")]
+[assembly: AssemblyInformationalVersion("1.16.0")]
 #endif
 
 namespace DeskMate

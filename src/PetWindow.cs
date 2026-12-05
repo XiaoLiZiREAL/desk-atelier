@@ -28,6 +28,7 @@ namespace DeskMate
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private readonly Random random = new Random();
         private readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Background);
+        private readonly DispatcherTimer controllerTimer = new DispatcherTimer(DispatcherPriority.Background);
         private readonly Dictionary<string, BitmapSource[][]> art = new Dictionary<string, BitmapSource[][]>();
         private BitmapSource[][] frames;
         private Drawing.Icon trayIcon;
@@ -101,6 +102,7 @@ namespace DeskMate
             sprite.MouseLeftButtonUp += OnRelease;
             sprite.LostMouseCapture += delegate {
                 if(IsKuroneko && !kuronekoOwnRelease)kuronekoClicks.Cancel();
+                SampleControllerBeforeDrop();
                 bool moved=dragging;pressing=dragging=false;
                 PerchBadge(false);
                 if(moved){FinishMovieDrag(clock.ElapsedMilliseconds);FinishDragMotion();}
@@ -119,7 +121,12 @@ namespace DeskMate
                 long style = GetStyle(handle, -20);
                 SetStyle(handle, -20, (style | 0x08000000L | 0x80L) & ~0x40000L);
             };
-            Loaded += delegate { PlaceSaved(); };
+            controllerTimer.Interval=TimeSpan.FromMilliseconds(ControllerIdle.PollMilliseconds);
+            controllerTimer.Tick+=delegate {
+                ProbeControllerYield(clock.ElapsedMilliseconds);
+                SyncControllerTimer();
+            };
+            Loaded += delegate { PlaceSaved(); SyncControllerTimer(); };
             InstallKaraokeTracking();
             Closed += delegate { DisposeTray(); };
             timer.Interval = TimeSpan.FromMilliseconds(80);
@@ -518,6 +525,7 @@ namespace DeskMate
                 lastDropAvailable=false;
                 EndVisit();
                 dragging=true;
+                ClaimControllerPosition();
                 SuspendBeachBasket(clock.ElapsedMilliseconds);
                 InterruptMovieWalkForDrag();
                 BeginDragMotion();
@@ -536,6 +544,7 @@ namespace DeskMate
             bool deskScenePress=kuronekoDeskPressInScene;
             kuronekoDeskPressInScene=false;
             bool moved = dragging;
+            SampleControllerBeforeDrop();
             pressing = dragging = false;
             kuronekoOwnRelease=true;
             try{sprite.ReleaseMouseCapture();}finally{kuronekoOwnRelease=false;}
@@ -617,6 +626,36 @@ namespace DeskMate
             bubble.Visibility = Visibility.Visible;
         }
 
+        void SyncControllerTimer()
+        {
+            bool enabled=!disposed && handle!=IntPtr.Zero && (controllerYieldEnabled || controllerParked || controllerSettleMonitor!=IntPtr.Zero);
+            if(controllerTimer.IsEnabled!=enabled)controllerTimer.IsEnabled=enabled;
+        }
+
+        void ExpireSpeech(long now)
+        {
+            if(now>=speechUntil && bubble.Visibility==Visibility.Visible)bubble.Visibility=Visibility.Collapsed;
+        }
+
+        bool ConsumePetClick(long now)
+        {
+            if(pendingClickAt<=0 || now<pendingClickAt)return false;
+            pendingClickAt=0;
+            app.Interact("pet");
+            return true;
+        }
+
+        void RefreshFullscreenVisibility(long now)
+        {
+            shellCheckAt = now + 1450;
+            bool hide = app.Data.HideFullscreen && IsOtherFullscreen();
+            if (hide == fullscreenHidden) return;
+            fullscreenHidden = hide;
+            if (manuallyHidden) return;
+            if (hide) { StopBedtime(false); EndDesktopScene(true); EndVisit(); Hide(); }
+            else if (!perchCovered) Show();
+        }
+
         private void Tick(object sender, EventArgs e)
         {
             long now = clock.ElapsedMilliseconds;
@@ -626,19 +665,25 @@ namespace DeskMate
             {interrupted=null;parkedProp.Source=null;}
             if (now >= shellCheckAt && !pressing)
             {
-                shellCheckAt = now + 1450;
-                bool hide = app.Data.HideFullscreen && IsOtherFullscreen();
-                if (hide != fullscreenHidden)
-                {
-                    fullscreenHidden = hide;
-                    if (!manuallyHidden) { if (hide) { StopBedtime(false); EndDesktopScene(true); EndVisit(); Hide(); } else if(!perchCovered)Show(); }
-                }
+                RefreshFullscreenVisibility(now);
                 if (IsVisible && !pressing && !WalkingToMovie) ClampCurrent();
             }
             if(StaticBeach || beachChangeAt>=0){
                 var step=TimeSpan.FromMilliseconds(34);
                 if(timer.Interval!=step)timer.Interval=step;
                 TickBeachPreview(now);return;
+            }
+            if(controllerParked && !pressing && !dragging) {
+                var step=TimeSpan.FromMilliseconds(IsVisible?80:700);
+                if(timer.Interval!=step)timer.Interval=step;
+                ExpireSpeech(now);
+                if(!IsVisible){pendingClickAt=0;return;}
+                ConsumePetClick(now);
+                // Keep direct, short reactions alive without restarting autonomous motion.
+                int shown=now<effectUntil?row:Idle;
+                long age=shown==Idle?now:Math.Max(0,now-shownSince);
+                DrawFrame(shown,(int)(age/FrameMs[shown]%Counts[shown]));
+                return;
             }
             if(TickBedtime(now)) {
                 SuspendBeachBasket(now);
@@ -669,11 +714,9 @@ namespace DeskMate
             parkedProp.Visibility=interrupted!=null && interrupted.Bridge=="guitarbridge" && (PlayingGuitarToMusic || MusicPaperGuitar)
                 ?Visibility.Hidden:Visibility.Visible;
             if(AdvanceBridge(now))return;
-            if (now >= speechUntil && bubble.Visibility == Visibility.Visible) bubble.Visibility = Visibility.Collapsed;
-            if (pendingClickAt > 0 && now >= pendingClickAt)
+            ExpireSpeech(now);
+            if (ConsumePetClick(now))
             {
-                pendingClickAt = 0;
-                app.Interact("pet");
                 if(character=="chitoge" && !app.Data.Quiet && visitor==null && !app.FocusActive && !MusicPlaying)BeginPerformance("chitogetap",false);
             }
             if(visitor!=null && visitor.Independent && (app.Data.Quiet || (app.Music!=null && app.Music.Playing) || (lyricPlaying && lyricLine.Length>0) ||
@@ -1001,6 +1044,7 @@ namespace DeskMate
             ClearWindowPerch(false);
             UpdateFlyoutDismissal();
             timer.Stop();
+            controllerTimer.Stop();
             DisposeKaraoke();
             EndVisit();
             tray.Visible = false;
