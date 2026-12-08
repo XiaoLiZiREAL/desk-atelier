@@ -7,6 +7,8 @@ namespace DeskMate
     internal static class WindowPerchMotion
     {
         internal const double EdgeY=132.0/208.0;
+        static readonly int[] UmaruEdgeMs={1200,480,400,950};
+        internal static bool UmaruArt(string art){return UmaruPack.IsArt(art);}
         static readonly int[] BeachPeekMs={320,300,900,520,770,440,290,300};
         static readonly string[] Roles={"hitori","rem","kurisu","mutsumi","mutsumi-stage","steve","kuroneko","chitoge"};
         static readonly int[][] EdgeMs={
@@ -21,6 +23,7 @@ namespace DeskMate
             new[]{680,520,680,420,580,3400,510,480,360,310,420,540},new[]{290,320,460,1900,420,370}};
         internal static int PoseCount(string art,PerchMode mode)
         {
+            if(UmaruArt(art))return mode==PerchMode.Edge?4:0;
             if(!Supports(art) || (art==KuronekoWardrobe.HomeArt && mode==PerchMode.Scene))return 0;
             if(ChitogeWardrobe.IsBeach(art) && mode==PerchMode.Scene)return BeachPeekMs.Length;
             if(art=="kuroneko" && mode==PerchMode.Scene)return 12;
@@ -33,6 +36,7 @@ namespace DeskMate
         }
         internal static int FrameAt(long milliseconds,string art,PerchMode mode)
         {
+            if(UmaruArt(art))return mode==PerchMode.Edge?Step(Math.Max(0,milliseconds)%Total(UmaruEdgeMs),UmaruEdgeMs):0;
             int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt && mode==PerchMode.Edge?"kuroneko":ChitogeWardrobe.RoleOf(art));
             if(index<0)return 0;
             long now=Math.Max(0,milliseconds);
@@ -42,6 +46,7 @@ namespace DeskMate
         }
         internal static int ActivityDuration(string art)
         {
+            if(UmaruArt(art))return Total(UmaruEdgeMs);
             int index=Array.IndexOf(Roles,art==KuronekoWardrobe.HomeArt?"kuroneko":ChitogeWardrobe.RoleOf(art));
             return index<0?0:Total(EdgeMs[index]);
         }
@@ -71,7 +76,7 @@ namespace DeskMate
 
         internal static bool Supports(string art)
         {
-            return art=="hitori" || art=="rem" || art=="kurisu" || art=="mutsumi" || art=="mutsumi-stage" || art=="steve" || art=="kuroneko" || ChitogeWardrobe.RoleOf(art)=="chitoge" || art==KuronekoWardrobe.HomeArt;
+            return UmaruArt(art) || art=="hitori" || art=="rem" || art=="kurisu" || art=="mutsumi" || art=="mutsumi-stage" || art=="steve" || art=="kuroneko" || ChitogeWardrobe.RoleOf(art)=="chitoge" || art==KuronekoWardrobe.HomeArt;
         }
         static int Total(int[] durations)
         {
@@ -267,6 +272,7 @@ namespace DeskMate
         {
             if(previous>=0 && (now<previous || now-previous>12500))Reset(now);
             previous=now;
+            if(WindowPerchMotion.UmaruArt(role))return UmaruAt(now,quiet,holdNewActivity);
             if(role==KuronekoWardrobe.HomeArt)return HomeAt(now,quiet,holdNewActivity);
             if(quiet && eventKind>=5){eventKind=-1;next=now+6000;}
             if(eventKind<0 && now>=next && !holdNewActivity)
@@ -357,6 +363,20 @@ namespace DeskMate
             return new SeatPose(false,0);
         }
 
+        static readonly int[] UmaruLoungeMs={240,210,330,1300,255,350,1480,285,260,220,220,480};
+        SeatPose UmaruAt(long now,bool quiet,bool busy){
+            var neutral=new SeatPose(true,0);
+            if(quiet||busy){eventKind=-1;next=now+4800;return neutral;}
+            if(eventKind<0 && now>=next){eventKind=(visits++%3==2 && canLounge)?1:0;start=now;}
+            if(eventKind==0 && now-start<WindowPerchMotion.ActivityDuration(role))
+                return new SeatPose(true,WindowPerchMotion.FrameAt(now-start,role,PerchMode.Edge));
+            if(eventKind==1){
+                long age=now-start;
+                for(int i=0;i<UmaruLoungeMs.Length;i++){if(age<UmaruLoungeMs[i])return new SeatPose(false,i,true);age-=UmaruLoungeMs[i];}
+            }
+            if(eventKind>=0){eventKind=-1;next=now+(role==UmaruPack.HomeArt?random.Next(4300,8001):random.Next(7100,11501));}
+            return neutral;
+        }
         SeatPose HomeAt(long now,bool quiet,bool holdNewActivity)
         {
             if(quiet){homeBeat=-1;next=now+6500;return new SeatPose(false,0);}

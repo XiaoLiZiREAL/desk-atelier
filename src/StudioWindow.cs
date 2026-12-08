@@ -175,8 +175,8 @@ namespace DeskMate
         {
             var settings=new StackPanel();
             var pair=new UniformGrid{Columns=3,Margin=new Thickness(-4,0,-4,3)};
-            string[][] builtin={new[]{"rem","蕾姆","蕾姆"},new[]{"kurisu","牧濑红莉栖","红莉栖"},new[]{"steve","史蒂夫","史蒂夫"},new[]{"hitori","后藤独","后藤独"},new[]{"mutsumi","若叶睦","若叶睦"},new[]{"kuroneko","黑猫","黑猫"},new[]{"chitoge","桐崎千棘","千棘"}};
-            foreach(var item in builtin.Where(x=>System.IO.File.Exists(app.Asset(x[0]+"-still.png"))))
+            string[][] builtin={new[]{"rem","蕾姆","蕾姆"},new[]{"kurisu","牧濑红莉栖","红莉栖"},new[]{"steve","史蒂夫","史蒂夫"},new[]{"hitori","后藤独","后藤独"},new[]{"mutsumi","若叶睦","若叶睦"},new[]{"kuroneko","黑猫","黑猫"},new[]{"chitoge","桐崎千棘","千棘"},new[]{UmaruPack.Role,"土间埋","小埋"}};
+            foreach(var item in builtin.Where(x=>(x[0]!=UmaruPack.Role || Studio.HasUmaruPack) && System.IO.File.Exists(app.Asset(x[0]+"-still.png"))))
             {
                 string id=item[0],name=item[1];bool active=app.Data.Character==id;
                 var button=Ui.Button(name,delegate{FlushScaleSave();app.Data.Character=id;app.Save();app.Pet.Sync();app.Pet.Reveal();RefreshPage();});

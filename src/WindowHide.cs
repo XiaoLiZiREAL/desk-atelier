@@ -256,7 +256,7 @@ namespace DeskMate
 			int num5 = num4 - s.SpriteDy;
 			int num6 = (s.RightSide ? (num + (int)((double)s.SpriteW * 0.03) - s.SpriteDx) : (num - s.SpriteW - (int)((double)s.SpriteW * 0.03) - s.SpriteDx));
 			int num7 = (s.RightSide ? (num - s.SpriteW - 3 - s.SpriteDx) : (num + 3 - s.SpriteDx));
-			double exposure=ChitogeWardrobe.IsBeach(currentArtId)?.525:.40;
+			double exposure=UmaruPack.IsArt(currentArtId)?.59:ChitogeWardrobe.IsBeach(currentArtId)?.525:.40;
             int peek=s.RightSide?num-(int)(s.SpriteW*(1-exposure))-s.SpriteDx:
                 num-(int)(s.SpriteW*exposure)-s.SpriteDx;
 			if (!WindowHideMotion.Fit(num6, num5, s.Width, s.Height, s.Work) || !WindowHideMotion.Fit(num7, num5, s.Width, s.Height, s.Work))
@@ -445,7 +445,7 @@ namespace DeskMate
 			}
 			this.hideScene = null;
 			sprite.Clip = null;
-			sprite.SetCharacterAlphaHit(character=="kuroneko" || BeachMotionReady(currentArtId));
+			sprite.SetCharacterAlphaHit(character=="kuroneko" || UmaruPack.IsArt(currentArtId) || BeachMotionReady(currentArtId));
 			if (returnHome && handle != IntPtr.Zero && !disposed)
 			{
 				IntPtr previous = PerchPhysicalCoordinates();
@@ -502,6 +502,7 @@ namespace DeskMate
 		{
 			try
 			{
+                if(UmaruPack.IsArt(role))return LoadUmaruHideCels(role);
                 if(ChitogeWardrobe.IsBeach(role))return LoadBeachHideCels(role);
 				BitmapSource[][] array = new BitmapSource[2][]
 				{

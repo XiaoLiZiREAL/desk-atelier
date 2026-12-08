@@ -252,6 +252,14 @@ namespace DeskMate
             if((IsKuroneko || IsKuronekoHome) && app.FocusActive && !app.FocusPaused){StopSongMovement();return false;}
             dancing=true;
             long elapsed=Math.Max(0,now-singingSince);
+            if(UmaruPack.IsArt(currentArtId)){
+                var nods=ActionFrames(character,"listenbeat");
+                if(nods!=null){
+                    int beat=(int)((elapsed/(currentArtId==UmaruPack.HomeArt?125L:190L))%nods.Length);
+                    if(!Object.ReferenceEquals(sprite.Source,nods[beat]))ShowPose(nods[beat]);
+                    return true;
+                }
+            }
             if((IsKuroneko || IsKuronekoHome) && musicMotion!=MusicMotion.Singing && musicMotion!=MusicMotion.Stopped)
             {
                 var listening=ActionFrames(character,"listenbeat");

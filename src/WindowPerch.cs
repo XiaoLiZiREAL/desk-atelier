@@ -100,7 +100,7 @@ namespace DeskMate
             if(poses==null)return false;
             perchPoses=poses;
             perchStillPoses=LoadPerchAtlas("window-rest-"+currentArtId+".png",6);
-            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",IsKuroneko?12:IsKuronekoHome?HomeSeatMotion.LoungeCount:ChitogeWardrobe.IsBeach(currentArtId)?BeachWindowMotion.LoungeCount:ChitogeWardrobe.RoleOf(currentArtId)=="chitoge"?20:28);
+            perchLoungePoses=currentArtId=="steve"?null:LoadPerchAtlas("window-lounge-"+currentArtId+".png",UmaruPack.IsArt(currentArtId)||IsKuroneko?12:IsKuronekoHome?HomeSeatMotion.LoungeCount:ChitogeWardrobe.IsBeach(currentArtId)?BeachWindowMotion.LoungeCount:ChitogeWardrobe.RoleOf(currentArtId)=="chitoge"?20:28);
             beachPerchSideAvailable=perchLoungePoses!=null;
             if(ChitogeWardrobe.IsBeach(currentArtId) && !beachPerchSideAvailable){
                 var stretch=LoadPerchAtlas("window-stretch-"+currentArtId+".png",8);
@@ -112,7 +112,7 @@ namespace DeskMate
             if(IsKuroneko && perchLoungePoses==null)
                 perchLoungePoses=LoadPerchAtlas("window-lounge-kuroneko.png",6);
             perchSwingPoses=currentArtId=="steve"?null:LoadPerchAtlas("window-swing-"+currentArtId+".png",IsKuronekoHome?HomeSeatMotion.SwingCount:IsKuroneko?8:WindowSeatRoutine.SwingPoseCount);
-            homePerchEntry=(IsKuronekoHome || ChitogeWardrobe.RoleOf(currentArtId)=="chitoge")?LoadPerchAtlas("window-sit-entry-"+currentArtId+".png",8):null;
+            homePerchEntry=(UmaruPack.IsArt(currentArtId) || IsKuronekoHome || ChitogeWardrobe.RoleOf(currentArtId)=="chitoge")?LoadPerchAtlas("window-sit-entry-"+currentArtId+".png",8):null;
             perchPoseArt=currentArtId;
             return true;
         }

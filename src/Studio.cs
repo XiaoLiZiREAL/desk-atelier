@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -13,12 +13,12 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("窗边手记")]
 [assembly: AssemblyProduct("窗边手记 · Desk Atelier")]
 [assembly: AssemblyDescription("离线 Windows 桌面伙伴")]
-[assembly: AssemblyVersion("1.16.0.0")]
-[assembly: AssemblyFileVersion("1.16.0.0")]
+[assembly: AssemblyVersion("1.17.0.0")]
+[assembly: AssemblyFileVersion("1.17.0.0")]
 #if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.16.0-test")]
+[assembly: AssemblyInformationalVersion("1.17.0-test")]
 #else
-[assembly: AssemblyInformationalVersion("1.16.0")]
+[assembly: AssemblyInformationalVersion("1.17.0")]
 #endif
 
 namespace DeskMate
@@ -98,6 +98,7 @@ namespace DeskMate
                     case "mutsumi": return "若叶睦";
                     case "kuroneko": return "黑猫";
                     case "chitoge": return "桐崎千棘";
+                    case UmaruPack.Role: return "土间埋";
                     default: return CustomName(Data.Character) ?? "伙伴";
                 }
             }
@@ -133,8 +134,10 @@ namespace DeskMate
             SessionEnding += delegate { Quit(); };
         }
         public string Asset(string filename) { return LookupCustomAsset(filename) ?? Path.Combine(assetFolder,filename); }
+        internal static readonly bool HasUmaruPack=UmaruPack.Complete(typeof(Studio).Assembly.GetManifestResourceNames());
         public string CharacterArtId(string role)
         {
+            if(role==UmaruPack.Role)return Pet==null?UmaruPack.OutsideArt:Pet.UmaruActiveArt;
             if(role==ChitogeWardrobe.Role)return ChitogeWardrobe.ArtId(role,Data.ChitogeOutfit,Data.ChitogeBeachJacket,HasChitogeBeachOutfit || HasChitogeBeachPreview);
             if(role=="mutsumi" && Data.MutsumiOutfit=="stage")return "mutsumi-stage";
             return KuronekoWardrobe.ArtId(role,Data.KuronekoOutfit,HasKuronekoHomeOutfit);
@@ -328,6 +331,10 @@ namespace DeskMate
             if (custom)
                 lines = action == "tea" ? new []{"茶泡好了，一起歇一会儿吧。","谢谢你分给我的这杯茶。","窗边的茶香真好。"} :
                     new []{"嗨，我在这儿。","我给你留了个位置。","今天也一起待一会儿吧。"};
+            if(Data.Character==UmaruPack.Role)
+                lines=CharacterArtId(UmaruPack.Role)==UmaruPack.HomeArt?
+                    new[]{"先等一下嘛，这一关就快过了！","一起看漫画吧。","零食时间到了！"}:
+                    new[]{"你好呀。","这页看完就好。","今天也一起加油。"};
             if(Data.Character=="steve")
                 lines=action=="tea"?new[]{"水瓶带上了。歇口气再挖。","喝口水，我把地图摊开。","这一瓶留给你。"}:
                     new[]{"镐子在，地图也在。出发？","刚挖到一块圆石。","我在这儿守着工作台。"};

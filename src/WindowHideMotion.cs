@@ -61,6 +61,8 @@ namespace DeskMate
             return Ease(p)*spriteHeight*.032;
         }
 
+        static readonly Peek[] SchoolUmaruPeeks={new Peek(1480,560,630,470,.39,26,27,29,500),new Peek(4260,480,1530,510,.70,30,31,29,600),new Peek(8200,510,1980,450,1,31,32,34,500,true)};
+        static readonly Peek[] HomeUmaruPeeks={new Peek(970,270,420,280,.57,26,27,29,370),new Peek(3160,340,980,340,.83,30,31,34,650),new Peek(6350,360,2550,380,1,31,32,34,410,true)};
         private static readonly Peek[] BeachPeeks={
             new Peek(1200,510,520,410,.64,25,26,28,600),
             new Peek(3720,530,1170,550,.83,27,28,29,780),
@@ -127,6 +129,7 @@ namespace DeskMate
 
 		internal static bool Role(string id)
 		{
+            if(UmaruPack.IsArt(id))return true;
 			switch (ChitogeWardrobe.RoleOf(id))
 			{
 			default:
@@ -143,7 +146,7 @@ namespace DeskMate
 
 		internal static bool Roster(string role)
 		{
-			if (Role(role) && role != "kuroneko")
+			if (!UmaruPack.IsArt(role) && Role(role) && role != "kuroneko")
 			{
 				return role != "hitori";
 			}
@@ -171,7 +174,9 @@ namespace DeskMate
 		{
 			switch (ChitogeWardrobe.RoleOf(id))
 			{
-			case "chitoge": return ChitogeReveal;
+			case UmaruPack.OutsideArt: return new[]{215,190,265,320,260,220,245};
+            case UmaruPack.HomeArt: return new[]{100,130,160,190,195,170,140};
+            case "chitoge": return ChitogeReveal;
 			case "rem":
 				return RemReveal;
 			case "kurisu":
@@ -384,7 +389,9 @@ namespace DeskMate
 			bool flag = role == "hitori";
 			switch (ChitogeWardrobe.RoleOf(role))
 			{
-			case "chitoge": return RosterSearch(elapsed,ChitogeWardrobe.IsBeach(role)?BeachPeeks:ChitogePeeks);
+			case UmaruPack.OutsideArt: return RosterSearch(elapsed,SchoolUmaruPeeks);
+            case UmaruPack.HomeArt: return RosterSearch(elapsed,HomeUmaruPeeks);
+            case "chitoge": return RosterSearch(elapsed,ChitogeWardrobe.IsBeach(role)?BeachPeeks:ChitogePeeks);
 			case "rem":
 				return RosterSearch(elapsed, RemPeeks);
 			case "kurisu":

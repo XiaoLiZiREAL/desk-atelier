@@ -12,6 +12,6 @@ namespace DeskMate
         internal static bool CanChange(string role,string next,string current,bool ready)
         {return role=="kuroneko" && ready && (next=="home" || next=="gothic") && Normalize(current)!=next;}
         internal static int CelCount(string art,string key)
-        {return (art==HomeArt && (key=="homebreakfast" || key=="homerest" || key=="listenbeat")) || (art=="kuroneko" && key=="listenbeat")?8:6;}
+        {return UmaruPack.LongAction(art,key)?12:(art==HomeArt && (key=="homebreakfast" || key=="homerest" || key=="listenbeat")) || (art=="kuroneko" && key=="listenbeat")?8:6;}
     }
 }

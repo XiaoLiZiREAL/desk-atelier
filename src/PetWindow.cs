@@ -380,7 +380,8 @@ namespace DeskMate
                 beachChangeAt=-1;beachPressed=false;ResetBeachBasket(clock.ElapsedMilliseconds);
                 character = wanted;
                 currentArtId=wantedArt;
-                sprite.SetCharacterAlphaHit(character=="kuroneko" || BeachMotionReady(currentArtId));
+                ResetUmaru(clock.ElapsedMilliseconds);
+                sprite.SetCharacterAlphaHit(character=="kuroneko" || character==UmaruPack.Role || BeachMotionReady(currentArtId));
                 sprite.ToolTip=IsKuroneko?"单击黑猫的发饰、领口、袖口或手 · 坐在窗沿时可以点击鞋尖":"轻点打招呼 · 拖动换位置 · 右键或双击选工具";
                 frames = LoadArt(wanted);
                 currentFrame = currentRow = -1;
@@ -413,9 +414,9 @@ namespace DeskMate
 
         internal BitmapSource[][] AnimationFrames(string key) { return LoadArt(key); }
 
-        private BitmapSource[][] LoadArt(string key)
+        private BitmapSource[][] LoadArt(string key, bool exactArt=false)
         {
-            key=app.CharacterArtId(key);
+            if(!exactArt)key=app.CharacterArtId(key);
             BitmapSource[][] result;
             if (art.TryGetValue(key, out result)) return result;
             if(Studio.HasChitogeBeachPreview && ChitogeWardrobe.IsBeach(key) && !BeachMotionReady(key))
@@ -569,12 +570,13 @@ namespace DeskMate
                 if(!TryPerchDrop(true))FinishDragMotion();
                 else { carriedPose=null;ClearBridge(); }
             }
-            else if(!perchAligned && !special && !deskScenePress)pendingClickAt = clock.ElapsedMilliseconds + Forms.SystemInformation.DoubleClickTime;
+            else if(!perchAligned && !special && !deskScenePress){RememberUmaruTouch(e.GetPosition(sprite));pendingClickAt = clock.ElapsedMilliseconds + Forms.SystemInformation.DoubleClickTime;}
             e.Handled = true;
         }
 
         private void SetEffect(int newRow, int duration)
         {
+            umaruActionAt=-1;
             if(perchAligned)return;
             EndDesktopScene(false);
             InterruptPerformance();
@@ -588,6 +590,7 @@ namespace DeskMate
         {
             if(InBedtime){bedsideTime.RequestWake(clock.ElapsedMilliseconds);return;}
             if(perchAligned)return;
+            if(action=="pet" && QueueUmaruTouch()){if(!app.Data.Quiet)Say(text);return;}
             string part=action=="tea"?"tea":action=="game"?"game":action=="focus"||action=="study"||action=="work"?"focus":
                 action=="rest"?"rest":null;
             if(part=="focus")EndIndependentVisit();
@@ -659,6 +662,12 @@ namespace DeskMate
         private void Tick(object sender, EventArgs e)
         {
             long now = clock.ElapsedMilliseconds;
+            umaruTicked=false;
+            try { TickCore(now); } finally { AdvanceUmaruPause(now); }
+        }
+
+        private void TickCore(long now)
+        {
             if(worldTick!=0 && now-worldTick>12000){StopWindowHide(true);CancelCatCameo();ClearKuronekoMoment();EndDesktopScene(true);ForgetPerformance();EndVisit();RefreshRoutinePace();}
             worldTick=now;
             if(interrupted!=null && now-interrupted.InterruptedAt>MaxInterruption.TotalMilliseconds)
@@ -734,11 +743,12 @@ namespace DeskMate
             }
             if (PresentFocusCompanion(now,now>=effectUntil))return;
             if(typingShowing && RenderTypingPose(now))return;
+            if (TryUmaruTransition(now))return;
             if (visitor == null && !dragging && now >= effectUntil)
             {
                 if (row != Idle) SetEffect(Idle, 0);
                 if (!pressing && PlayingGuitarToMusic && TakeStandingGuitar("musicpickup")) return;
-                if (!pressing && AnimateKaraoke(now)) return;
+                if (!pressing && (AnimateKaraoke(now) || TryUmaruMusic(now))) return;
                 if(ResumePerformance(now))return;
                 if(RenderBeachBasket(now,!pressing && !app.Data.Quiet && !app.FocusActive && !MusicPlaying &&
                     !ToolOpen() && row==Idle))return;
@@ -767,7 +777,7 @@ namespace DeskMate
             if (!GetCursorPos(out p) || !sprite.IsVisible) return false;
             bool beach = BeachMotionReady(currentArtId);
             Point eye = sprite.PointToScreen(new Point(sprite.ActualWidth*(beach?BeachWindowMotion.EyeX(currentArtId):.50),
-                sprite.ActualHeight*(beach?BeachWindowMotion.EyeY(currentArtId):.37)));
+                sprite.ActualHeight*(beach?BeachWindowMotion.EyeY(currentArtId):currentArtId==UmaruPack.HomeArt?.58:currentArtId==UmaruPack.OutsideArt?.22:.37)));
             double dx = p.X - eye.X, dy = p.Y - eye.Y;
             if(IsKuroneko || IsKuronekoHome)
             {
