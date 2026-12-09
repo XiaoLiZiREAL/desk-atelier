@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -84,7 +84,15 @@ namespace DeskMate
             {"guitarbridge",new ActionScore(90,90,90,90,90,90)},
             {"leafcheck",new ActionScore(640,650,880,1200,650,720)}
         };
-        internal static readonly string[] Names=scores.Keys.ToArray();
+        internal static readonly string[] Names;
+        static ActionScore()
+        {
+            foreach(var key in PairInteractions.Keys) scores.Add(key,new ActionScore(PairInteractions.Holds(key)));
+            Names=scores.Keys.ToArray();
+            // Extra frame strips live alongside the portable executable, not in untrusted custom imports.
+            foreach(var entry in PairMotion.Added.Where(x=>!x.Scene))
+                scores.Add(entry.Key,new ActionScore(Enumerable.Range(0,entry.Holds.Length).ToArray(),entry.Holds));
+        }
         internal static readonly ActionScore TuneAfterBow=new ActionScore(new[]{1,2,3,2,5},new[]{400,560,520,500,680});
         internal static readonly ActionScore KuronekoRest=new ActionScore(350,510,930,870,470,500);
         internal static readonly ActionScore KuronekoReturnNote=new ActionScore(420,480,470,740,360,490);
@@ -153,6 +161,15 @@ namespace DeskMate
 
         internal BitmapSource[] ActionFrames(string id,string key)
         {
+            if(app.PairRole!=null && id==app.PairRole){
+                var extra=PairMotion.Find(key);
+                if(extra!=null && !extra.Scene){
+                    string token=id+"|"+key;
+                    BitmapSource[] read;
+                    if(authored.TryGetValue(token,out read))return read;
+                    read=extra.Decode();authored[token]=read;return read;
+                }
+            }
             return ReadActionArt(app.CharacterArtId(id),CompanionArchive.IsBuiltin(id),key);
         }
         BitmapSource[] ReadActionArt(string artId,bool builtin,string key)
@@ -304,6 +321,7 @@ namespace DeskMate
         }
         internal void OpeningTool()
         {
+            StopPairScene();
             StopWindowHide(true);
             StopPaperPlane();
             ClearKuronekoMoment();
@@ -318,6 +336,7 @@ namespace DeskMate
                 foreach(string key in authored.Keys.Where(k=>k.StartsWith(old+"|",StringComparison.Ordinal)).ToArray())authored.Remove(key);
             }
             foreach(string key in ActionScore.Names){authored.Remove(old+"|"+key);floorDrawings.Remove(old+"|"+key);}
+            foreach(var entry in PairMotion.Added)authored.Remove(old+"|"+entry.Key);
         }
         bool AdvancePerformance(long now)
         {
@@ -495,6 +514,10 @@ namespace DeskMate
                 case "rem":return maidDay;
                 case "chitoge":return currentArtId==ChitogeWardrobe.CoveredArt && !Studio.HasBeachAsset("motion-"+currentArtId+"-chitogekey.png")?chitogeCoveredDay:chitogeDay;
                 case "kuroneko":return IsKuronekoHome?KuronekoWardrobe.HomeDay:kuronekoDay;
+            }
+            if(!CompanionArchive.IsBuiltin(character)){
+                var paired=PairMenuActions().Where(k=>PairMotion.Find(k)==null).ToArray();
+                if(paired.Length>0)return paired;
             }
             if(UsesStageActions)return stageDay;
             if(UsesMutsumiActions)return mutsumiDay;

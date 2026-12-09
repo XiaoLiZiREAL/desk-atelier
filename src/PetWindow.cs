@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -195,17 +195,17 @@ namespace DeskMate
             if(!IsLoaded){Dispatcher.BeginInvoke((Action)delegate{if(!disposed)OpenQuickMenu(false);},DispatcherPriority.Loaded);return;}
             OpenQuickMenu(false);
         }
-        void OpenQuickMenu(bool atPointer,bool wardrobe=false)
+        void OpenQuickMenu(bool atPointer,bool wardrobe=false,bool pairMenu=false,string pairGroup=null)
         {
             OpeningTool();
             if(quickMenu!=null)quickMenu.IsOpen=false;
-            quickMenu=CreateOverlayMenu(wardrobe);quickMenu.PlacementTarget=sprite;
+            quickMenu=CreateOverlayMenu(wardrobe,pairMenu,pairGroup);quickMenu.PlacementTarget=sprite;
             quickMenu.Placement=atPointer?System.Windows.Controls.Primitives.PlacementMode.MousePoint:System.Windows.Controls.Primitives.PlacementMode.Left;
             quickMenu.IsOpen=true;
             quickMenu.Closed+=delegate { UpdateFlyoutDismissal(); };
             UpdateFlyoutDismissal();
         }
-        ContextMenu CreateOverlayMenu(bool wardrobe=false)
+        ContextMenu CreateOverlayMenu(bool wardrobe=false,bool pairMenu=false,string pairGroup=null)
         {
             var popup=new ContextMenu{FontFamily=words.FontFamily,FontSize=13};
             var divider=new Separator();
@@ -214,6 +214,26 @@ namespace DeskMate
                 var theme=quickMenuTheme.Value;
                 popup.Style=(Style)theme[typeof(ContextMenu)];
                 divider.Style=(Style)theme["MenuDivider"];
+            }
+            if(pairMenu)
+            {
+                AddOverlay(popup,pairGroup==null?"返回菜单":"返回双人互动","\uE72B",delegate{
+                    if(pairGroup==null)QueueMenu(false);else QueuePairGroup(null);
+                });
+                popup.Items.Add(divider);
+                var actions=PairMenuActions();
+                if(IsBundledPair && pairGroup==null){
+                    foreach(string g in new[]{"日常","亲密","场景","浴室"}){
+                        string group=g;
+                        int count=System.Linq.Enumerable.Count(actions,k=>PairMotion.Group(k)==group);
+                        if(count>0)AddOverlay(popup,group+"动作（"+count+"）","\uE76C",delegate{QueuePairGroup(group);});
+                    }
+                }else foreach(string itemKey in actions){
+                    string key=itemKey;
+                    if(pairGroup!=null && PairMotion.Group(key)!=pairGroup)continue;
+                    AddOverlay(popup,PairMotion.Label(key),"",delegate{QueuePairInteraction(key);});
+                }
+                return popup;
             }
             if(wardrobe && app.CanWearOutfits(character)){
                 AddOverlay(popup,"换衣服","\uE72B",delegate{QueueMenu(false);});
@@ -255,6 +275,12 @@ namespace DeskMate
                     CancelWatchMovie();movieCooldown=clock.ElapsedMilliseconds+10000;DrawFrame(Idle,0);});
             }
             AddBedtimeMenu(popup);
+            if(PairMenuActions().Length>0)
+                AddOverlay(popup,"双人互动","\uE8F2",delegate{
+                    Dispatcher.BeginInvoke((Action)delegate{
+                        if(!disposed && !app.Exiting)OpenQuickMenu(false,false,true);
+                    },DispatcherPriority.Input);
+                });
             AddOverlay(popup,"便签","\uE70B",delegate{app.Open("notes");});
             AddOverlay(popup,"礼物","\uE7B8",delegate{app.Open("gift");});
             if(SupportsPaperPlane && perchTarget==IntPtr.Zero)AddOverlay(popup,"纸飞机","\uE709",QueuePaperPlane);
@@ -265,6 +291,39 @@ namespace DeskMate
             AddOverlay(popup,"收起桌宠","\uE921",ToggleVisibility);
             AddOverlay(popup,"退出","\uE8BB",delegate{app.Quit();});
             return popup;
+        }
+        string[] PairMenuActions()
+        {
+            if(CompanionArchive.IsBuiltin(character))return new string[0];
+            var result=new System.Collections.Generic.List<string>();
+            foreach(string key in PairInteractions.Keys)
+                if(ActionFrames(character,key)!=null)result.Add(key);
+            if(IsBundledPair)foreach(var extra in PairMotion.Added)
+                if(File.Exists(extra.PathToArt))result.Add(extra.Key);
+            return result.ToArray();
+        }
+        void QueuePairGroup(string group)
+        {
+            Dispatcher.BeginInvoke((Action)delegate{
+                if(!disposed && !app.Exiting && IsBundledPair)OpenQuickMenu(false,false,true,group);
+            },DispatcherPriority.Input);
+        }
+        void QueuePairInteraction(string key)
+        {
+            string role=character;
+            Dispatcher.BeginInvoke((Action)delegate{
+                if(disposed || app.Exiting || role!=character || !IsVisible || dragging || pressing ||
+                    visitor!=null || ShowingMovie || WalkingToMovie || app.Data.Quiet || perchAligned || controllerParked ||
+                    (app.FocusActive && !app.FocusPaused))
+                {
+                    if(!disposed && IsVisible)Say("空闲时再一起玩吧。");
+                    return;
+                }
+                if(System.Array.IndexOf(PairMenuActions(),key)<0)return;
+                var extra=PairMotion.Find(key);
+                if(extra!=null && extra.Scene){StartPairScene(extra);return;}
+                if(BeginPerformance(key,false))ambientAt=NextAmbient();
+            },DispatcherPriority.Input);
         }
         void QueueMenu(bool wardrobe)
         {
@@ -677,6 +736,7 @@ namespace DeskMate
                 RefreshFullscreenVisibility(now);
                 if (IsVisible && !pressing && !WalkingToMovie) ClampCurrent();
             }
+            if(TickPairScene(now))return;
             if(StaticBeach || beachChangeAt>=0){
                 var step=TimeSpan.FromMilliseconds(34);
                 if(timer.Interval!=step)timer.Interval=step;
@@ -1046,6 +1106,7 @@ namespace DeskMate
         {
             if (disposed) return;
             disposed = true;
+            StopPairScene();
             StopBedtime(false);
             SyncTypingInput(clock.ElapsedMilliseconds);
             CancelWatchMovie();

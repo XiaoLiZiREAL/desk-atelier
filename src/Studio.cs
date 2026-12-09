@@ -13,12 +13,14 @@ using System.Windows.Threading;
 [assembly: AssemblyTitle("窗边手记")]
 [assembly: AssemblyProduct("窗边手记 · Desk Atelier")]
 [assembly: AssemblyDescription("离线 Windows 桌面伙伴")]
-[assembly: AssemblyVersion("1.17.0.0")]
-[assembly: AssemblyFileVersion("1.17.0.0")]
-#if DESKATELIER_PREVIEW
-[assembly: AssemblyInformationalVersion("1.17.0-test")]
+[assembly: AssemblyVersion("1.18.0.0")]
+[assembly: AssemblyFileVersion("1.18.0.0")]
+#if DESKATELIER_PAIR
+[assembly: AssemblyInformationalVersion("1.18.0")]
+#elif DESKATELIER_PREVIEW
+[assembly: AssemblyInformationalVersion("1.18.0-test")]
 #else
-[assembly: AssemblyInformationalVersion("1.17.0")]
+[assembly: AssemblyInformationalVersion("1.18.0")]
 #endif
 
 namespace DeskMate
@@ -105,6 +107,7 @@ namespace DeskMate
         }
         readonly string folder;
         public string UserFolder { get { return folder; } }
+        internal readonly string PairRole;
         readonly string assetFolder;
         internal readonly SteveFocusPack SteveMining;
         public bool Exiting { get; private set; }
@@ -119,7 +122,11 @@ namespace DeskMate
             SteveMining=new SteveFocusPack(folder);
             assetFolder = Path.Combine(folder,"art",typeof(Studio).Module.ModuleVersionId.ToString("N"));
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            PairRole=PairMotion.Initialize(folder);
             Data = Store.Load();
+            if(PairRole!=null && !File.Exists(Path.Combine(folder,"state.xml")) && !File.Exists(Path.Combine(folder,"state.bak.xml"))){
+                Data.Character=PairRole;Data.PetWelcomeSeen=true;
+            }
 #if DESKATELIER_PREVIEW
             if(!File.Exists(Path.Combine(folder,"state.xml")) && !File.Exists(Path.Combine(folder,"state.bak.xml"))) {
 #if CHITOGE_PREVIEW

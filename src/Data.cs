@@ -168,6 +168,8 @@ namespace DeskMate
             string custom = Environment.GetEnvironmentVariable("DESKATELIER_DATA");
 #if CHITOGE_PREVIEW
             const string portableFolder = "Chitoge-Beach-R4-Data";
+#elif DESKATELIER_PAIR
+            const string portableFolder = "DeskAtelier-Pair-Data";
 #elif DESKATELIER_PREVIEW
             const string portableFolder = "DeskAtelier-Test-Data";
 #else

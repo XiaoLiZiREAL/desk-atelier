@@ -1,4 +1,4 @@
-param([string]$Output = (Join-Path $PSScriptRoot '..\build\DeskAtelier.exe'), [switch]$Preview, [switch]$ChitogePreview)
+param([string]$Output = (Join-Path $PSScriptRoot '..\build\DeskAtelier.exe'), [switch]$Preview, [switch]$ChitogePreview, [switch]$PairEdition)
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 if (!(Test-Path -LiteralPath $framework)) { $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
@@ -10,6 +10,14 @@ $params = @('/nologo','/target:winexe','/platform:anycpu','/optimize+','/utf8out
   "/resource:$PSScriptRoot\CardTheme.xaml,DeskMate.CardTheme.xaml",
   '/reference:System.dll','/reference:System.Core.dll','/reference:System.Xml.dll','/reference:System.Xaml.dll',
   '/reference:System.Windows.Forms.dll','/reference:System.Drawing.dll','/reference:System.IO.Compression.dll','/reference:System.Web.Extensions.dll')
+if ($PairEdition) {
+    $pairSource = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../art/pair/PairMotion')).Path
+    $pairTarget = Join-Path ([IO.Path]::GetDirectoryName($outPath)) 'PairMotion'
+    if (!(Test-Path -LiteralPath (Join-Path $pairSource 'base-pair.zip') -PathType Leaf)) {
+        throw 'The paired companion pack is missing base-pair.zip.'
+    }
+    $params += '/define:DESKATELIER_PAIR'
+}
 if ($Preview -or $ChitogePreview) { $params += '/define:DESKATELIER_PREVIEW' }
 if ($ChitogePreview) { $params += '/define:CHITOGE_PREVIEW' }
 foreach ($lib in 'WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','UIAutomationClient.dll','UIAutomationProvider.dll','UIAutomationTypes.dll') { $params += "/reference:$framework\WPF\$lib" }
@@ -52,5 +60,11 @@ try {
     if ($LASTEXITCODE) { throw "Compilation failed ($LASTEXITCODE)" }
 } finally {
     if ([IO.File]::Exists($rsp)) { [IO.File]::Delete($rsp) }
+}
+if ($PairEdition -and $pairSource -ne $pairTarget) {
+    [IO.Directory]::CreateDirectory($pairTarget) | Out-Null
+    Get-ChildItem -LiteralPath $pairSource -File | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $pairTarget $_.Name) -Force
+    }
 }
 Write-Output $outPath
